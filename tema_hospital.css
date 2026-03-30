@@ -1,0 +1,303 @@
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap');
+
+@font-face {
+    font-family: 'TeX Gyre Heros';
+    src: local('TeX Gyre Heros'), local('TeXGyreHeros-Regular'), local('TeXGyreHeros');
+    font-display: swap;
+}
+
+:root {
+    --mc-bordo: #5B1E0B;
+    --mc-bordo-escuro: #461507;
+    --mc-bordo-suave: #7b3a24;
+    --mc-cinza: #DBD4CB;
+    --mc-offwhite: #E8E5DE;
+    --mc-superficie: rgba(255, 255, 255, 0.88);
+    --mc-texto: #3f3128;
+    --mc-texto-suave: #6f635b;
+    --mc-borda: rgba(91, 30, 11, 0.14);
+    --mc-sombra: 0 18px 40px rgba(91, 30, 11, 0.12);
+    --mc-sombra-suave: 0 10px 24px rgba(91, 30, 11, 0.08);
+    --mc-radius: 18px;
+}
+
+html {
+    min-height: 100%;
+    background:
+        radial-gradient(circle at top left, rgba(91, 30, 11, 0.14), transparent 34%),
+        linear-gradient(180deg, #f3f0ea 0%, var(--mc-offwhite) 100%);
+}
+
+body {
+    font-family: 'TeX Gyre Heros', 'Montserrat', 'Segoe UI', Arial, sans-serif !important;
+    color: var(--mc-texto) !important;
+    background: transparent !important;
+    min-height: 100vh;
+}
+
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(circle at right top, rgba(219, 212, 203, 0.55), transparent 30%),
+        linear-gradient(135deg, rgba(91, 30, 11, 0.04), transparent 40%);
+    z-index: -1;
+}
+
+h1, h2, h3, h4, h5, h6,
+.logo,
+.btn,
+button,
+label,
+th {
+    font-family: 'Montserrat', 'TeX Gyre Heros', Arial, sans-serif !important;
+}
+
+a {
+    color: var(--mc-bordo);
+}
+
+.header,
+.login-container,
+.cadastro-container,
+.card,
+.round-list,
+.round-info,
+.pacientes-list,
+.modal-content,
+.paciente-item,
+.paciente-details,
+.info-oracle,
+.select-all,
+.mensagem,
+.aviso {
+    backdrop-filter: blur(6px);
+}
+
+.header {
+    background: rgba(232, 229, 222, 0.94) !important;
+    border-bottom: 1px solid var(--mc-borda);
+    box-shadow: 0 12px 32px rgba(91, 30, 11, 0.08) !important;
+}
+
+.header h1,
+.logo {
+    color: var(--mc-bordo) !important;
+    letter-spacing: 0.02em;
+}
+
+.header h1::before {
+    content: '';
+    display: inline-block;
+    width: 42px;
+    height: 42px;
+    margin-right: 12px;
+    vertical-align: middle;
+    background: url('logo.png') center/contain no-repeat;
+}
+
+.user-info,
+.subtitle,
+.slogan,
+.links,
+.pacientes,
+.modal-content p,
+p {
+    color: var(--mc-texto-suave) !important;
+}
+
+.login-container,
+.cadastro-container,
+.card,
+.round-list,
+.round-info,
+.pacientes-list,
+.modal-content,
+.paciente-item {
+    background: var(--mc-superficie) !important;
+    border: 1px solid var(--mc-borda);
+    box-shadow: var(--mc-sombra) !important;
+    border-radius: var(--mc-radius) !important;
+}
+
+.icon {
+    color: var(--mc-bordo) !important;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"],
+input[type="date"],
+input[type="datetime-local"],
+input[type="search"],
+textarea,
+select {
+    background: rgba(255, 255, 255, 0.9) !important;
+    border: 1px solid rgba(91, 30, 11, 0.18) !important;
+    border-radius: 12px !important;
+    color: var(--mc-texto) !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+    outline: none;
+    border-color: var(--mc-bordo) !important;
+    box-shadow: 0 0 0 4px rgba(91, 30, 11, 0.12) !important;
+}
+
+.btn,
+button,
+.btn-primary,
+.btn-confirmar,
+.btn-ver-mais {
+    color: #fff !important;
+    border: 1px solid rgba(91, 30, 11, 0.35) !important;
+    border-radius: 12px !important;
+    box-shadow: var(--mc-sombra-suave);
+}
+
+.btn:hover,
+button:hover,
+.btn-primary:hover,
+.btn-confirmar:hover {
+    background: linear-gradient(135deg, var(--mc-bordo-escuro) 0%, var(--mc-bordo) 100%) !important;
+    color: #fff !important;
+    transform: translateY(-1px);
+}
+
+.btn-secondary,
+.btn-cancelar {
+    background: linear-gradient(135deg, #d8d1c8 0%, #c9c0b6 100%) !important;
+    color: var(--mc-texto) !important;
+    border-color: rgba(91, 30, 11, 0.16) !important;
+}
+
+.btn-secondary:hover,
+.btn-cancelar:hover {
+    background: linear-gradient(135deg, #cec6bc 0%, #beb4a8 100%) !important;
+    color: var(--mc-texto) !important;
+}
+
+.btn-excluir {
+    background: linear-gradient(135deg, #8a3821 0%, #6a2310 100%) !important;
+}
+
+.logout,
+.links a,
+.user-info a,
+.btn-ver-mais {
+    color: var(--mc-bordo) !important;
+}
+
+.setor-item,
+.round-item,
+tr,
+.paciente-details,
+.observacoes-resumo,
+.info-oracle,
+.select-all {
+    border-color: var(--mc-borda) !important;
+}
+
+.setor-item:hover,
+.setor-item.selected,
+.paciente-item:hover {
+    background: rgba(219, 212, 203, 0.28) !important;
+    border-color: rgba(91, 30, 11, 0.3) !important;
+}
+
+.select-all,
+.paciente-details,
+.info-oracle {
+    background: rgba(219, 212, 203, 0.3) !important;
+    color: var(--mc-texto) !important;
+}
+
+.status,
+.round-status-badge,
+.badge {
+    border-radius: 999px !important;
+    font-family: 'Montserrat', Arial, sans-serif !important;
+}
+
+.mensagem.sucesso,
+.status-concluido,
+.status-avaliado,
+.badge-sucesso {
+    background: rgba(136, 162, 121, 0.2) !important;
+    color: #36542f !important;
+    border-color: rgba(78, 116, 68, 0.3) !important;
+}
+
+.mensagem.erro,
+.status-nao_avaliado,
+.status-em_andamento,
+.aviso {
+    background: rgba(91, 30, 11, 0.12) !important;
+    color: var(--mc-bordo) !important;
+    border-color: rgba(91, 30, 11, 0.2) !important;
+}
+
+table {
+    background: rgba(255, 255, 255, 0.75);
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+thead,
+th {
+    background: rgba(91, 30, 11, 0.08) !important;
+    color: var(--mc-bordo) !important;
+}
+
+.logo-image,
+.brand-mark {
+    width: 84px;
+    height: auto;
+    display: block;
+    margin: 0 auto 16px;
+    filter: drop-shadow(0 8px 16px rgba(91, 30, 11, 0.15));
+}
+
+.login-container .logo,
+.cadastro-container .logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.login-container,
+.cadastro-container {
+    position: relative;
+    overflow: hidden;
+}
+
+.login-container::after,
+.cadastro-container::after {
+    content: '';
+    position: absolute;
+    inset: auto -60px -60px auto;
+    width: 180px;
+    height: 180px;
+    background: radial-gradient(circle, rgba(91, 30, 11, 0.09), transparent 68%);
+    pointer-events: none;
+}
+
+@media (max-width: 768px) {
+    .header h1::before {
+        width: 34px;
+        height: 34px;
+        margin-right: 10px;
+    }
+
+    .logo-image,
+    .brand-mark {
+        width: 70px;
+        margin-bottom: 12px;
+    }
+}
