@@ -17,7 +17,7 @@ $registros_clinicos = [
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['registros_selecionados'] = $_POST['registros'] ?? [];
-    header("Location: tela6_dispositivos.php");
+    header("Location: tela6_sinais_vitais.php");
     exit();
 }
 ?>
@@ -84,11 +84,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flex-grow: 1; 
             font-size: 18px;
         }
+        .form-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
         .buttons { 
             display: flex; 
             gap: 10px; 
-            justify-content: center; 
+            justify-content: flex-end; 
             margin-top: 30px;
+        }
+        .buttons.buttons-inline {
+            margin-top: 0;
+            margin-left: auto;
         }
 
         .btn { 
@@ -124,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .btn-secondary:hover { background: #cbd5e0; }
         .select-all { 
-            margin-bottom: 20px; 
+            margin-bottom: 0; 
             padding: 10px; 
             background: #edf2f7; 
             border-radius: 5px;
@@ -152,16 +164,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <div class="container">
-        <div class="progress">Passo 1 de 8 - Registros Clínicos</div>
+        <div class="progress">Passo 1 de 10 - Registros Clínicos</div>
         <h1>Anamnese Farmacêutica</h1>
         <a href="dashboard.php" class="btn btn-secondary back-btn">← Voltar para Dashboard</a>
         
         <form method="POST" id="formRegistros">
-            <div class="select-all">
-                <label>
-                    <input type="checkbox" id="selectAll">
-                    <strong>Selecionar Todos</strong>
-                </label>
+            <div class="form-toolbar">
+                <div class="select-all">
+                    <label>
+                        <input type="checkbox" id="selectAll">
+                        <strong>Selecionar Todos</strong>
+                    </label>
+                </div>
+                <div class="buttons buttons-inline">
+                    <a href="tela4_pacientes.php" class="btn btn-secondary">Voltar</a>
+                    <button type="submit" class="btn btn-primary">Confirmar</button>
+                </div>
             </div>
             
             <div class="registros-list">
@@ -176,10 +194,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endforeach; ?>
             </div>
             
-            <div class="buttons">
-                <a href="tela4_pacientes.php" class="btn btn-secondary">Voltar</a>
-                <button type="submit" class="btn btn-primary">Confirmar</button>
-            </div>
         </form>
     </div>
 

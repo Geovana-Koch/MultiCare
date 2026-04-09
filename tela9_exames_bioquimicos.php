@@ -19,7 +19,8 @@ $exames_bioquimicos = [
     'Cálcio total' => ['ref' => '8.5-10.5', 'unidade' => 'mg/dL'],
     'Albumina' => ['ref' => '3.5-5.0', 'unidade' => 'g/dL'],
     'Lactato' => ['ref' => '0.5-2.2', 'unidade' => 'mmol/L'],
-    'PCR' => ['ref' => '<0.5', 'unidade' => 'mg/dL']
+    'PCR' => ['ref' => '<0.5', 'unidade' => 'mg/dL'],
+    'Bilirrubinas Total e Frações' => ['ref' => 'Conforme fração', 'unidade' => 'mg/dL']
 ];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -118,11 +119,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             color: #667eea; 
             font-weight: bold;
         }
+        .form-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 25px;
+        }
         .buttons { 
             display: flex; 
             gap: 10px; 
-            justify-content: center; 
+            justify-content: flex-end; 
             margin-top: 30px;
+        }
+        .buttons.buttons-inline {
+            margin-top: 0;
+            margin-left: auto;
         }
         .btn { 
             padding: 8px 20px; 
@@ -164,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             box-shadow: 0 4px 6px rgba(0,0,0,0.1);
         }
         .select-all { 
-            margin-bottom: 25px; 
+            margin-bottom: 0; 
             padding: 15px; 
             background: #edf2f7; 
             border-radius: 8px;
@@ -238,7 +251,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <div class="container">
         <div class="progress">
-            Passo <span>5</span> de 8 - Exames Bioquímicos
+            Passo <span>6</span> de 10 - Exames Bioquímicos
         </div>
         
         <h1>Exames Bioquímicos</h1>
@@ -249,9 +262,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
         
         <form method="POST" id="formExames">
-            <div class="select-all">
-                <input type="checkbox" id="selectAll" class="checkbox">
-                <label for="selectAll"><strong>Selecionar Todos os Exames</strong></label>
+            <div class="form-toolbar">
+                <div class="select-all">
+                    <input type="checkbox" id="selectAll" class="checkbox">
+                    <label for="selectAll"><strong>Selecionar Todos os Exames</strong></label>
+                </div>
+                <div class="buttons buttons-inline">
+                    <a href="tela8_medicamentos.php" class="btn btn-secondary">Voltar</a>
+                    <button type="submit" class="btn btn-primary" id="btnConfirmar">Confirmar Seleção</button>
+                </div>
             </div>
             
             <div class="exames-grid">
@@ -280,10 +299,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
             
-            <div class="buttons">
-                <a href="tela8_medicamentos.php" class="btn btn-secondary">← Voltar</a>
-                <button type="submit" class="btn btn-primary" id="btnConfirmar">Confirmar Seleção</button>
-            </div>
         </form>
     </div>
 

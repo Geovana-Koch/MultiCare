@@ -1,10 +1,32 @@
 <?php
 session_start();
 
-define('DB_HOST', '172.16.10.22');
-define('DB_USER', 'soft');
-define('DB_PASS', '#BoraMV2024');
-define('DB_NAME', 'multicare');
+function multicareReadPhpConfigFile($fileName) {
+    $filePath = __DIR__ . DIRECTORY_SEPARATOR . $fileName;
+    if (!is_file($filePath)) {
+        return [];
+    }
+
+    $config = require $filePath;
+    return is_array($config) ? $config : [];
+}
+
+function multicareEnv($key, $default = null) {
+    $value = getenv($key);
+    if ($value === false) {
+        return $default;
+    }
+
+    $value = trim((string) $value);
+    return $value === '' ? $default : $value;
+}
+
+$multicareLocalConfig = multicareReadPhpConfigFile('config.local.php');
+
+define('DB_HOST', multicareEnv('MULTICARE_DB_HOST', $multicareLocalConfig['db_host'] ?? '127.0.0.1'));
+define('DB_USER', multicareEnv('MULTICARE_DB_USER', $multicareLocalConfig['db_user'] ?? 'root'));
+define('DB_PASS', multicareEnv('MULTICARE_DB_PASS', $multicareLocalConfig['db_pass'] ?? ''));
+define('DB_NAME', multicareEnv('MULTICARE_DB_NAME', $multicareLocalConfig['db_name'] ?? 'multicare'));
 
 /*
  * Para restricao de rede.
@@ -12,18 +34,21 @@ define('DB_NAME', 'multicare');
  * Para restringir, informe CIDRs separados por virgula em MULTICARE_ALLOWED_NETWORKS
  * Ex.: 172.16.0.0/16,192.168.0.0/24
  */
-define('MULTICARE_ALLOWED_NETWORKS', '');
+define(
+    'MULTICARE_ALLOWED_NETWORKS',
+    multicareEnv('MULTICARE_ALLOWED_NETWORKS', $multicareLocalConfig['allowed_networks'] ?? '')
+);
 
 function getConnection() {
     try {
         $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
         if ($conn->connect_error) {
-            die("Falha na conexão: " . $conn->connect_error);
+            die('Falha na conexao: ' . $conn->connect_error);
         }
-        $conn->set_charset("utf8");
+        $conn->set_charset('utf8');
         return $conn;
     } catch (Exception $e) {
-        die("Erro: " . $e->getMessage());
+        die('Erro: ' . $e->getMessage());
     }
 }
 
@@ -90,8 +115,10 @@ function isLocalRequest($ip) {
 }
 
 function ipInCidr($ip, $network, $prefixLength) {
-    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ||
-        !filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+    if (
+        !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ||
+        !filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+    ) {
         return false;
     }
 
@@ -195,4 +222,3 @@ function enforceNetworkAccessRestriction() {
 
 enforceNetworkAccessRestriction();
 ?>
-

@@ -148,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <div class="container">
-        <div class="progress">Passo 4 de 8 - Medicamentos Prescritos</div>
+        <div class="progress">Passo 5 de 10 - Medicamentos Prescritos</div>
         <h1>Outros Medicamentos Prescritos</h1>
         <a href="dashboard.php" class="btn btn-secondary back-btn">← Voltar para Dashboard</a>
         

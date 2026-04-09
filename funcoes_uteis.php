@@ -2,6 +2,60 @@
 require_once 'config.php';
 require_once 'config_oracle.php';
 
+function obterMockOracleData() {
+    static $mockData = null;
+
+    if ($mockData !== null) {
+        return $mockData;
+    }
+
+    $filePath = __DIR__ . DIRECTORY_SEPARATOR . 'mock_oracle_data.php';
+    if (!is_file($filePath)) {
+        $mockData = [];
+        return $mockData;
+    }
+
+    $mockData = require $filePath;
+    if (!is_array($mockData)) {
+        $mockData = [];
+    }
+
+    return $mockData;
+}
+
+function obterPacienteMockOraclePorAtendimento($atendimento_id) {
+    foreach (obterMockOracleData()['pacientes'] ?? [] as $paciente) {
+        if ((int) ($paciente['CD_ATENDIMENTO'] ?? 0) === (int) $atendimento_id) {
+            return $paciente;
+        }
+    }
+
+    return null;
+}
+
+function obterPacienteMockOracle($paciente_id, $atendimento_id = null) {
+    foreach (obterMockOracleData()['pacientes'] ?? [] as $paciente) {
+        $mesmoPaciente = (int) ($paciente['CD_PACIENTE'] ?? 0) === (int) $paciente_id;
+        $mesmoAtendimento = $atendimento_id === null ||
+            (int) ($paciente['CD_ATENDIMENTO'] ?? 0) === (int) $atendimento_id;
+
+        if ($mesmoPaciente && $mesmoAtendimento) {
+            return $paciente;
+        }
+    }
+
+    return null;
+}
+
+function existePacienteMockOracle($paciente_id, $atendimento_id) {
+    return obterPacienteMockOracle($paciente_id, $atendimento_id) !== null;
+}
+
+function obterColecaoMockOraclePorAtendimento($chave, $atendimento_id, $padrao = []) {
+    $dados = obterMockOracleData();
+    return $dados[$chave][$atendimento_id] ?? $padrao;
+}
+
 function normalizarTextoParaUtf8($valor) {
     if (!is_string($valor) || $valor === '') {
         return $valor;
@@ -65,7 +119,7 @@ function montarDescricaoMedicamentoOracle($medicamento, $descricao = '', $freque
 }
 
 function isItemMedidasDMOracle($cd_tip_presc, $descricao_tip_presc = '', $medicamento = '') {
-    $itens_medidas_dm = [18254, 22533, 22515, 14337, 14338];
+    $itens_medidas_dm = [18254, 22533, 22515, 14337, 14338, 22623];
     if (in_array((int) $cd_tip_presc, $itens_medidas_dm, true)) {
         return true;
     }
@@ -375,6 +429,61 @@ function obterResultadosOracleComFallback($sql_principal, $sql_fallback, $params
     return executarOracleQuery($sql_fallback, $params);
 }
 
+function normalizarDescricaoMedicacaoTimeline($descricao) {
+    $descricao = strtoupper(removerAcentos(trim((string) $descricao)));
+    $descricao = preg_replace('/\s+SUSPENSO$/', '', $descricao);
+    return preg_replace('/\s+/', ' ', $descricao);
+}
+
+function deduplicarMedicacoesTimelineMesmoHorario(array $itens) {
+    $deduplicados = [];
+
+    foreach ($itens as $item) {
+        $descricao = trim((string) ($item['medicamento'] ?? ''));
+        $dataHora = trim((string) ($item['data_hora'] ?? ''));
+        if ($descricao === '' || $dataHora === '') {
+            $deduplicados[] = $item;
+            continue;
+        }
+
+        $descricaoNormalizada = normalizarDescricaoMedicacaoTimeline($descricao);
+        $substituiu = false;
+
+        foreach ($deduplicados as $indice => $existente) {
+            $descricaoExistente = trim((string) ($existente['medicamento'] ?? ''));
+            $dataHoraExistente = trim((string) ($existente['data_hora'] ?? ''));
+
+            if ($dataHoraExistente !== $dataHora) {
+                continue;
+            }
+
+            $existenteNormalizada = normalizarDescricaoMedicacaoTimeline($descricaoExistente);
+            $mesmoMedicamento = (
+                $descricaoNormalizada === $existenteNormalizada ||
+                str_contains($descricaoNormalizada, $existenteNormalizada) ||
+                str_contains($existenteNormalizada, $descricaoNormalizada)
+            );
+
+            if (!$mesmoMedicamento) {
+                continue;
+            }
+
+            if (mb_strlen($descricao) > mb_strlen($descricaoExistente)) {
+                $deduplicados[$indice] = $item;
+            }
+
+            $substituiu = true;
+            break;
+        }
+
+        if (!$substituiu) {
+            $deduplicados[] = $item;
+        }
+    }
+
+    return array_values($deduplicados);
+}
+
 function logSistema($usuario_id, $acao, $descricao, $tabela = null, $registro_id = null) {
     $conn = getConnection();
     $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
@@ -493,6 +602,10 @@ function obterObservacoesAnamnese($round_paciente_id) {
 }
 
 function obterSetoresOracle() {
+    if (isOracleMockMode()) {
+        return obterMockOracleData()['setores'] ?? [];
+    }
+
     $sql = "
         SELECT DISTINCT 
             UNID_INT.CD_UNID_INT,
@@ -535,6 +648,19 @@ function obterSetoresOracle() {
 function obterPacientesInternadosOracle($setores_ids) {
     if (empty($setores_ids)) {
         return [];
+    }
+
+    if (isOracleMockMode()) {
+        $setores_ids = array_map('intval', $setores_ids);
+        $pacientes = [];
+
+        foreach (obterMockOracleData()['pacientes'] ?? [] as $paciente) {
+            if (in_array((int) ($paciente['SETOR_ID'] ?? 0), $setores_ids, true)) {
+                $pacientes[] = $paciente;
+            }
+        }
+
+        return $pacientes;
     }
     
     $setores_list = implode(',', array_map('intval', $setores_ids));
@@ -588,6 +714,10 @@ function obterPacientesInternadosOracle($setores_ids) {
 }
 
 function obterDadosCompletosPacienteOracle($paciente_id, $atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterPacienteMockOracle($paciente_id, $atendimento_id);
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     $sql = "
@@ -653,6 +783,11 @@ function obterDadosCompletosPacienteOracle($paciente_id, $atendimento_id, $perio
  * Obtém comorbidades do paciente com base no período
  */
 function obterComorbidadesPacienteOracle($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        $paciente = obterPacienteMockOraclePorAtendimento($atendimento_id);
+        return $paciente['COMORBIDADES'] ?? 'Nao informado';
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     $sql = "
@@ -700,6 +835,10 @@ function obterDiasPorPeriodo($periodo) {
 }
 
 function obterExamesBioquimicosPacienteOracle($atendimento_id, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('exames_bioquimicos', $atendimento_id, []);
+    }
+
     $exames = [
         'Potássio' => ['ref' => '3.5-5.0', 'unidade' => 'mEq/L', 'like' => '%POTASSIO%'],
         'Sódio' => ['ref' => '135-145', 'unidade' => 'mEq/L', 'like' => '%SODIO%'],
@@ -833,6 +972,10 @@ function obterExamesBioquimicosPacienteOracle($atendimento_id, $periodo = 'Últi
 }
 
 function obterExamesHematologicosPacienteOracle($atendimento_id, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('exames_hematologicos', $atendimento_id, []);
+    }
+
     $exames = [
         'Hemácias' => ['ref' => '4.5-5.5', 'unidade' => 'milhões/mm³', 'campo' => 'HEMACIAS'],
         'Hemoglobina' => ['ref' => '13-17', 'unidade' => 'g/dL', 'campo' => 'HEMOGLOBINA'],
@@ -961,10 +1104,18 @@ function obterExamesHematologicosPacienteOracle($atendimento_id, $periodo = 'Úl
 }
 
 function obterDispositivosPacienteOracle($atendimento_id) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('dispositivos', $atendimento_id, []);
+    }
+
     return obterDispositivosAtuaisOraclePorPrescricao($atendimento_id);
 }
 
 function obterMedicacoesSuspensasOracle($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('medicacoes_suspensas', $atendimento_id, []);
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     $sql = "
@@ -1039,6 +1190,7 @@ function obterMedicacoesSuspensasOracle($atendimento_id, $periodo = 'Últimas 24
     }
     
     foreach ($medicacoes as $data => &$itens) {
+        $itens = deduplicarMedicacoesTimelineMesmoHorario($itens);
         usort($itens, function($a, $b) {
             return $b['data_coleta_timestamp'] - $a['data_coleta_timestamp'];
         });
@@ -1051,6 +1203,10 @@ function obterMedicacoesSuspensasOracle($atendimento_id, $periodo = 'Últimas 24
  * Obtém histórico de alterações laboratoriais
  */
 function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('alteracoes_laboratoriais', $atendimento_id, []);
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     // Buscar exames do período
@@ -1058,6 +1214,7 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
         SELECT 
             TO_CHAR(PL.DT_COLETA, 'DD/MM/YYYY HH24:MI') AS DATA_COLETA,
             PL.DT_COLETA AS DATA_ORDENACAO,
+            EXA.CD_EXA_LAB AS COD_EXAME,
             EXA.NM_EXA_LAB AS NOME_EXAME,
             RE.NM_CAMPO,
             RE.DS_RESULTADO AS VALOR,
@@ -1079,6 +1236,7 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
         SELECT 
             TO_CHAR(PL.DT_COLETA, 'DD/MM/YYYY HH24:MI') AS DATA_COLETA,
             PL.DT_COLETA AS DATA_ORDENACAO,
+            EXA.CD_EXA_LAB AS COD_EXAME,
             EXA.NM_EXA_LAB AS NOME_EXAME,
             RE.NM_CAMPO,
             RE.DS_RESULTADO AS VALOR,
@@ -1108,6 +1266,24 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
         'LEUCOCITOS' => ['nome' => 'Leucócitos', 'ref' => '4000-11000', 'unidade' => 'mm³'],
         'PLAQUETAS' => ['nome' => 'Plaquetas', 'ref' => '150000-450000', 'unidade' => 'mm³']
     ];
+
+    $exames_map += [
+        'TAP_TEMPO_SEG' => ['nome' => 'TAP - Tempo Seg.', 'ref' => '', 'unidade' => '', 'codigo' => 46, 'campo' => 'TEMPO SEG.'],
+        'TAP_PORCENTAGEM' => ['nome' => 'TAP - Porcentagem', 'ref' => '', 'unidade' => '%', 'codigo' => 46, 'campo' => 'PORCENTAGEM %'],
+        'TAP_RNI' => ['nome' => 'TAP - RNI', 'ref' => '', 'unidade' => '', 'codigo' => 46, 'campo' => 'RNI'],
+        'KPTT' => ['nome' => 'KPTT/TTPA - KPTT', 'ref' => '', 'unidade' => '', 'codigo' => 25, 'campo' => 'KPTT'],
+        'CK_TOTAL' => ['nome' => 'Creatina Quinase - CK Total', 'ref' => '', 'unidade' => '', 'codigo' => 165],
+        'FERRITINA' => ['nome' => 'Ferritina', 'ref' => '', 'unidade' => '', 'codigo' => 200],
+        'FERRO_SERICO' => ['nome' => 'Ferro SÃ©rico', 'ref' => '', 'unidade' => '', 'codigo' => 203],
+        'VHS' => ['nome' => 'VHS - Velocidade de HemossedimentaÃ§Ã£o', 'ref' => '', 'unidade' => '', 'codigo' => 52],
+        'GASO_PH' => ['nome' => 'Gasometria Arterial - pH', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'PH'],
+        'GASO_PCO2' => ['nome' => 'Gasometria Arterial - PCO2', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'PCO2'],
+        'GASO_PO2' => ['nome' => 'Gasometria Arterial - PO2', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'PO2'],
+        'GASO_HCO3' => ['nome' => 'Gasometria Arterial - HCO3', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'HCO3'],
+        'GASO_BE' => ['nome' => 'Gasometria Arterial - BE', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'BE'],
+        'GASO_SATURACAO' => ['nome' => 'Gasometria Arterial - SaturaÃ§Ã£o', 'ref' => '', 'unidade' => '%', 'codigo' => 209, 'campo' => 'SATURACAO'],
+        'GASO_LACTATO' => ['nome' => 'Gasometria Arterial - Lactato', 'ref' => '', 'unidade' => '', 'codigo' => 209, 'campo' => 'LACTATO']
+    ];
     
     // Agrupar exames por tipo
     $exames_por_tipo = [];
@@ -1115,9 +1291,15 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
     if ($result) {
         while ($row = oci_fetch_assoc($result['stid'])) {
             $texto_busca = strtoupper($row['NOME_EXAME'] . ' ' . ($row['NM_CAMPO'] ?? ''));
-            
+            $codigo_exame = (int) ($row['COD_EXAME'] ?? 0);
+            $campo_exame = strtoupper(trim((string) ($row['NM_CAMPO'] ?? '')));
+
             foreach ($exames_map as $chave => $info) {
-                if (strpos($texto_busca, $chave) !== false) {
+                $match_texto = strpos($texto_busca, $chave) !== false;
+                $match_codigo = isset($info['codigo']) && (int) $info['codigo'] === $codigo_exame;
+                $match_campo = !isset($info['campo']) || strtoupper((string) $info['campo']) === $campo_exame;
+
+                if (($match_codigo && $match_campo) || $match_texto) {
                     $data_coleta = $row['DATA_COLETA'];
                     $data_simples = substr($data_coleta, 0, 10);
                     $timestamp = obterTimestampDataOracleFormatada($data_coleta);
@@ -1156,7 +1338,17 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
     foreach ($exames_por_tipo as $tipo => $exames) {
         for ($i = 0; $i < count($exames); $i++) {
             $exame = $exames[$i];
-            $is_alterado = !verificarExameNormal($exame['valor'], $exame['ref']);
+            $ref = trim((string) ($exame['ref'] ?? ''));
+            $exame_forcado_timeline = str_starts_with($tipo, 'TAP_') ||
+                                      $tipo === 'KPTT' ||
+                                      $tipo === 'CK_TOTAL' ||
+                                      $tipo === 'FERRITINA' ||
+                                      $tipo === 'FERRO_SERICO' ||
+                                      $tipo === 'VHS' ||
+                                      str_starts_with($tipo, 'GASO_');
+            $is_alterado = $ref !== ''
+                ? !verificarExameNormal($exame['valor'], $ref)
+                : ($exame_forcado_timeline && trim((string) $exame['valor']) !== '');
             
             if ($is_alterado) {
                 $data_simples = $exame['data_simples'];
@@ -1197,6 +1389,10 @@ function obterAlteracoesLaboratoriaisOracle($atendimento_id, $periodo = 'Última
  * Obtém novas prescrições (medicamentos novos)
  */
 function obterNovasPrescricoesOracle($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('novas_prescricoes', $atendimento_id, []);
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     $sql = "
@@ -1310,6 +1506,342 @@ function filtrarMedicamentosPorEscolha($medicamentos_oracle, $coletar_medicament
 /**
  * Filtra exames bioquímicos baseado na seleção do usuário
  */
+function prepararPeriodoConsultaOraclePainel($periodo, $data_inicio = null, $data_fim = null) {
+    if (!$data_inicio) {
+        $dias = obterDiasPorPeriodo($periodo);
+        $data_inicio = new DateTime();
+        $data_inicio->modify("-{$dias} days");
+        $data_inicio->setTime(0, 0, 0);
+    }
+
+    if (!$data_fim) {
+        $data_fim = new DateTime();
+        $data_fim->setTime(23, 59, 59);
+    }
+
+    return [$data_inicio, $data_fim];
+}
+
+function obterPainelExameLaboratorialOracle($atendimento_id, $codigo_exame, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null, $campos_preferenciais = [], $rotulo_padrao = null) {
+    list($data_inicio, $data_fim) = prepararPeriodoConsultaOraclePainel($periodo, $data_inicio, $data_fim);
+
+    $sql = "
+        SELECT
+            EXA.CD_EXA_LAB AS COD,
+            EXA.NM_EXA_LAB AS NOME,
+            TRIM(RE.NM_CAMPO) AS CAMPO,
+            RE.DS_RESULTADO AS VALOR,
+            RE.DS_UNIDADE AS UNIDADE,
+            RE.VL_NORMAL_ABSO_REF_INICIO AS VL_NORMAL_ABSO_REF_INICIO,
+            RE.VL_NORMAL_ABSO_REF_FIM AS VL_NORMAL_ABSO_REF_FIM,
+            RE.VL_LIMITE_ABSO_REF_INICIO AS VL_LIMITE_ABSO_REF_INICIO,
+            RE.VL_LIMITE_ABSO_REF_FIM AS VL_LIMITE_ABSO_REF_FIM,
+            TO_CHAR(ITPED_LAB.DT_ASSINADO, 'DD/MM/YYYY HH24:MI') AS DATA_LIBERACAO,
+            ITPED_LAB.DT_ASSINADO AS DATA_ORDENACAO,
+            PL.DT_COLETA AS DATA_COLETA_ORIGINAL
+        FROM DBAMV.PED_LAB PL
+        INNER JOIN DBAMV.ITPED_LAB ON PL.CD_PED_LAB = ITPED_LAB.CD_PED_LAB
+        INNER JOIN DBAMV.RES_EXA RE ON ITPED_LAB.CD_ITPED_LAB = RE.CD_ITPED_LAB
+        INNER JOIN DBAMV.EXA_LAB EXA ON RE.CD_EXA_LAB = EXA.CD_EXA_LAB
+        WHERE PL.CD_ATENDIMENTO = :atendimento_id
+          AND EXA.CD_EXA_LAB = :codigo_exame
+          AND RE.DS_RESULTADO IS NOT NULL
+          AND ITPED_LAB.DT_ASSINADO BETWEEN TO_DATE(:data_inicio, 'YYYY-MM-DD HH24:MI:SS')
+                                       AND TO_DATE(:data_fim, 'YYYY-MM-DD HH24:MI:SS')
+          AND ITPED_LAB.SN_ASSINADO = 'S'
+        ORDER BY ITPED_LAB.DT_ASSINADO DESC, TRIM(RE.NM_CAMPO)
+    ";
+
+    $sql_fallback = "
+        SELECT
+            EXA.CD_EXA_LAB AS COD,
+            EXA.NM_EXA_LAB AS NOME,
+            TRIM(RE.NM_CAMPO) AS CAMPO,
+            RE.DS_RESULTADO AS VALOR,
+            RE.DS_UNIDADE AS UNIDADE,
+            TO_CHAR(ITPED_LAB.DT_ASSINADO, 'DD/MM/YYYY HH24:MI') AS DATA_LIBERACAO,
+            ITPED_LAB.DT_ASSINADO AS DATA_ORDENACAO,
+            PL.DT_COLETA AS DATA_COLETA_ORIGINAL
+        FROM DBAMV.PED_LAB PL
+        INNER JOIN DBAMV.ITPED_LAB ON PL.CD_PED_LAB = ITPED_LAB.CD_PED_LAB
+        INNER JOIN DBAMV.RES_EXA RE ON ITPED_LAB.CD_ITPED_LAB = RE.CD_ITPED_LAB
+        INNER JOIN DBAMV.EXA_LAB EXA ON RE.CD_EXA_LAB = EXA.CD_EXA_LAB
+        WHERE PL.CD_ATENDIMENTO = :atendimento_id
+          AND EXA.CD_EXA_LAB = :codigo_exame
+          AND RE.DS_RESULTADO IS NOT NULL
+          AND ITPED_LAB.DT_ASSINADO BETWEEN TO_DATE(:data_inicio, 'YYYY-MM-DD HH24:MI:SS')
+                                       AND TO_DATE(:data_fim, 'YYYY-MM-DD HH24:MI:SS')
+          AND ITPED_LAB.SN_ASSINADO = 'S'
+        ORDER BY ITPED_LAB.DT_ASSINADO DESC, TRIM(RE.NM_CAMPO)
+    ";
+
+    $params = [
+        ':atendimento_id' => $atendimento_id,
+        ':codigo_exame' => $codigo_exame,
+        ':data_inicio' => $data_inicio->format('Y-m-d H:i:s'),
+        ':data_fim' => $data_fim->format('Y-m-d H:i:s')
+    ];
+
+    $result = obterResultadosOracleComFallback($sql, $sql_fallback, $params, "painel laboratorial {$codigo_exame}");
+    if (!$result) {
+        return [];
+    }
+
+    $datas = [];
+    $resultados = [];
+    $campos_encontrados = [];
+
+    while ($row = oci_fetch_assoc($result['stid'])) {
+        $data_liberacao = trim((string) ($row['DATA_LIBERACAO'] ?? ''));
+        if ($data_liberacao === '') {
+            continue;
+        }
+
+        if (!in_array($data_liberacao, $datas, true)) {
+            $datas[] = $data_liberacao;
+        }
+
+        $campo = trim((string) ($row['CAMPO'] ?? ''));
+        if ($campo === '') {
+            $campo = trim((string) ($rotulo_padrao ?: ($row['NOME'] ?? 'Resultado')));
+        }
+
+        if (!in_array($campo, $campos_encontrados, true)) {
+            $campos_encontrados[] = $campo;
+        }
+
+        if (!isset($resultados[$campo])) {
+            $resultados[$campo] = [];
+        }
+
+        if (!isset($resultados[$campo][$data_liberacao])) {
+            $resultados[$campo][$data_liberacao] = [
+                'valor' => $row['VALOR'] ?? '',
+                'unidade' => obterUnidadeExameDoRowOracle($row, ''),
+                'ref' => obterReferenciaExameDoRowOracle($row, ''),
+                'data_coleta' => !empty($row['DATA_COLETA_ORIGINAL']) ? date('d/m/Y', strtotime($row['DATA_COLETA_ORIGINAL'])) : 'N/I'
+            ];
+        }
+    }
+
+    oci_free_statement($result['stid']);
+    oci_close($result['conn']);
+
+    if (empty($datas) || empty($resultados)) {
+        return [];
+    }
+
+    $ordem_campos = [];
+    foreach ($campos_preferenciais as $campo_preferencial) {
+        foreach ($campos_encontrados as $campo_encontrado) {
+            if (strcasecmp(trim($campo_preferencial), trim($campo_encontrado)) === 0) {
+                $ordem_campos[] = $campo_encontrado;
+            }
+        }
+    }
+
+    foreach ($campos_encontrados as $campo_encontrado) {
+        if (!in_array($campo_encontrado, $ordem_campos, true)) {
+            $ordem_campos[] = $campo_encontrado;
+        }
+    }
+
+    return [
+        'tipo' => 'painel',
+        'codigo' => $codigo_exame,
+        'datas' => $datas,
+        'campos' => $ordem_campos,
+        'resultados' => $resultados
+    ];
+}
+
+function obterExamesBioquimicosPacienteOracleAtualizado($atendimento_id, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('exames_bioquimicos', $atendimento_id, []);
+    }
+
+    $resultados = obterExamesBioquimicosPacienteOracle($atendimento_id, $periodo, $data_inicio, $data_fim);
+    $bilirrubinas = obterPainelExameLaboratorialOracle($atendimento_id, 96, $periodo, $data_inicio, $data_fim, ['BIL. INDIRETA', 'BIL. DIRETA', 'BIL. TOTAL'], 'Bilirrubinas');
+
+    if (!empty($bilirrubinas)) {
+        $resultados['Bilirrubinas Total e Frações'] = $bilirrubinas;
+    }
+
+    return $resultados;
+}
+
+function obterExamesHematologicosPacienteOracleAtualizado($atendimento_id, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('exames_hematologicos', $atendimento_id, []);
+    }
+
+    $resultados = obterExamesHematologicosPacienteOracle($atendimento_id, $periodo, $data_inicio, $data_fim);
+
+    $paineis_adicionais = [
+        'TAP - Tempo atividade protrombina (PLASMA)' => ['codigo' => 46, 'campos' => ['TEMPO SEG.', 'PORCENTAGEM %', 'RNI'], 'rotulo' => 'TAP'],
+        'KPTT/TTPA - Tempo Tromboplastina Parcial Ativada (PLASMA)' => ['codigo' => 25, 'campos' => ['KPTT', 'OBSERVACAO'], 'rotulo' => 'KPTT/TTPA'],
+        'Concentrado de Hemácias' => ['codigo' => 1349, 'campos' => ['TIPAGEM PACIENTE', 'D FRACO', 'TESTE HEMOLISE', 'P.A.I.', 'RETIPAGEM BOLSA', 'TESTE HEMOLISE C.H.', 'NUMERO BOLSA', 'NUMERO MACARRAO', 'COMPATIBILIDADE'], 'rotulo' => 'Concentrado de Hemácias'],
+        'Creatina Quinase - CK Total' => ['codigo' => 165, 'campos' => [], 'rotulo' => 'CK Total'],
+        'Ferritina' => ['codigo' => 200, 'campos' => [], 'rotulo' => 'Ferritina'],
+        'Ferro Sérico' => ['codigo' => 203, 'campos' => [], 'rotulo' => 'Ferro Sérico'],
+        'VHS - Velocidade de Hemossedimentação' => ['codigo' => 52, 'campos' => [], 'rotulo' => 'VHS']
+    ];
+
+    foreach ($paineis_adicionais as $nome_exame => $config) {
+        $painel = obterPainelExameLaboratorialOracle($atendimento_id, $config['codigo'], $periodo, $data_inicio, $data_fim, $config['campos'], $config['rotulo']);
+        if (!empty($painel)) {
+            $resultados[$nome_exame] = $painel;
+        }
+    }
+
+    return $resultados;
+}
+
+function obterGasometriaArterialPacienteOracle($atendimento_id, $periodo = 'Últimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('gasometria', $atendimento_id, []);
+    }
+
+    return obterPainelExameLaboratorialOracle(
+        $atendimento_id,
+        209,
+        $periodo,
+        $data_inicio,
+        $data_fim,
+        ['PH', 'PCO2', 'PO2', 'HCO3', 'BE', 'SATURACAO', 'LACTATO', 'MATERIAL'],
+        'Gasometria Arterial'
+    );
+}
+
+function obterSinaisVitaisPacienteOracle($atendimento_id, $periodo = 'Ãšltimas 24 horas', $data_inicio = null, $data_fim = null) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('sinais_vitais', $atendimento_id, []);
+    }
+
+    $sql = "
+        SELECT
+            TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') AS DATA_REFERENCIA,
+            VS.TEMP AS TEMPERATURA,
+            VS.PAS AS PAS,
+            VS.PAD AS PAD,
+            VS.SPO2 AS SPO2,
+            CASE
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM DBAMV.ITPRE_MED PS
+                    JOIN DBAMV.PRE_MED PM ON PS.CD_PRE_MED = PM.CD_PRE_MED
+                    WHERE PM.CD_ATENDIMENTO = VS.CD_ATENDIMENTO
+                      AND PS.CD_TIP_PRESC = '18254'
+                      AND PM.DT_VALIDADE > SYSDATE
+                ) THEN (
+                    SELECT *
+                    FROM (
+                        SELECT
+                            CASE
+                                WHEN V.STATUS_GLICEMIA = 'OK' THEN TO_CHAR(V.VALOR_GLICEMIA)
+                                WHEN V.STATUS_GLICEMIA = 'ATRASADO' THEN 'ATRASADO'
+                                ELSE 'INDEFINIDO'
+                            END AS GLICEMIA
+                        FROM DBAMV.VW_STATUS_GLICEMIA V
+                        WHERE V.CD_ATENDIMENTO = VS.CD_ATENDIMENTO
+                          AND V.VALOR_GLICEMIA IS NOT NULL
+                        ORDER BY V.DT_ULTIMA_COLETA DESC
+                    )
+                    WHERE ROWNUM = 1
+                )
+                ELSE 'NÃO PRESCRITO'
+            END AS GLICEMIA
+        FROM DBAMV.VW_ULTIMOS_SINAIS_VITAIS_6H VS
+        WHERE VS.CD_ATENDIMENTO = :atendimento_id
+          AND ROWNUM = 1
+    ";
+
+    $result = executarOracleQuery($sql, [':atendimento_id' => $atendimento_id]);
+    if (!$result) {
+        return [];
+    }
+
+    $row = oci_fetch_assoc($result['stid']);
+    oci_free_statement($result['stid']);
+    oci_close($result['conn']);
+
+    if (!$row) {
+        return [];
+    }
+
+    $coluna = trim((string) ($row['DATA_REFERENCIA'] ?? 'Últimas 6h'));
+    $campos = [
+        'Glicemia' => ['valor' => $row['GLICEMIA'] ?? '', 'unidade' => 'mg/dL'],
+        'Temperatura' => ['valor' => $row['TEMPERATURA'] ?? '', 'unidade' => '°C'],
+        'Pressão Art Sistólica (m2br)' => ['valor' => $row['PAS'] ?? '', 'unidade' => 'mmHg'],
+        'Pressão Art Diastólica (m2br)' => ['valor' => $row['PAD'] ?? '', 'unidade' => 'mmHg'],
+        'Saturação de O2 (m2br)' => ['valor' => $row['SPO2'] ?? '', 'unidade' => '%']
+    ];
+
+    $resultados = [];
+    foreach ($campos as $nome => $dados) {
+        $valor = trim((string) ($dados['valor'] ?? ''));
+        if ($valor === '') {
+            $valor = 'Não informado';
+        }
+
+        $resultados[$nome][$coluna] = [
+            'valor' => $valor,
+            'unidade' => $dados['unidade'],
+            'ref' => ''
+        ];
+    }
+
+    return [
+        'tipo' => 'painel',
+        'datas' => [$coluna],
+        'campos' => array_keys($campos),
+        'resultados' => $resultados
+    ];
+}
+
+function filtrarPainelPorEscolha($painel, $campos_selecionados) {
+    if (empty($campos_selecionados) || empty($painel['campos']) || empty($painel['resultados'])) {
+        return [];
+    }
+
+    $campos_filtrados = [];
+    $resultados_filtrados = [];
+
+    foreach ($campos_selecionados as $campo_selecionado) {
+        $campo_selecionado_normalizado = strtoupper(removerAcentos(trim((string) $campo_selecionado)));
+
+        foreach ($painel['campos'] as $campo_painel) {
+            $campo_painel_normalizado = strtoupper(removerAcentos(trim((string) $campo_painel)));
+
+            if (
+                $campo_painel_normalizado !== $campo_selecionado_normalizado &&
+                strpos($campo_painel_normalizado, $campo_selecionado_normalizado) === false &&
+                strpos($campo_selecionado_normalizado, $campo_painel_normalizado) === false
+            ) {
+                continue;
+            }
+
+            $campos_filtrados[] = $campo_painel;
+            if (isset($painel['resultados'][$campo_painel])) {
+                $resultados_filtrados[$campo_painel] = $painel['resultados'][$campo_painel];
+            }
+            break;
+        }
+    }
+
+    if (empty($campos_filtrados) || empty($resultados_filtrados)) {
+        return [];
+    }
+
+    return [
+        'tipo' => $painel['tipo'] ?? 'painel',
+        'datas' => $painel['datas'] ?? [],
+        'campos' => $campos_filtrados,
+        'resultados' => $resultados_filtrados
+    ];
+}
+
 function filtrarExamesBioquimicosPorEscolha($exames_oracle, $exames_selecionados) {
     if (empty($exames_selecionados)) {
         return [];
@@ -1603,6 +2135,10 @@ function filtrarRegistrosClinicosPorEscolha($registros_completos, $registros_sel
 }
 
 function obterEvolucoesOracle($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('evolucoes', $atendimento_id, []);
+    }
+
     $dias = obterDiasPorPeriodo($periodo);
     
     $sql = "
@@ -2069,6 +2605,10 @@ function obterRemocoesDispositivosPrescricaoOracle($atendimento_id, $periodo = n
 }
 
 function obterDispositivosAtuaisOraclePorPrescricao($atendimento_id) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('dispositivos', $atendimento_id, []);
+    }
+
     error_log("=== INICIO obterDispositivosAtuaisOraclePorPrescricao ===");
     $sql = "
         SELECT
@@ -2131,6 +2671,10 @@ function obterDispositivosAtuaisOraclePorPrescricao($atendimento_id) {
 }
 
 function obterEventosDispositivosOraclePorPrescricao($atendimento_id, $periodo = 'Últimas 24 horas') {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('eventos_dispositivos', $atendimento_id, []);
+    }
+
     $dispositivos = [];
     $dispositivos_atuais = obterDispositivosAtuaisOraclePorPrescricao($atendimento_id);
 
@@ -2307,7 +2851,16 @@ function obterTiposDietaPacienteOracle($atendimento_id) {
 }
 
 function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('medicamentos', $atendimento_id, []);
+    }
+
     $cds_tip_presc_outros = [
+        7983 => true,
+        7984 => true,
+        8346 => true,
+    ];
+    $cds_produto_outros = [
         7983 => true,
         7984 => true,
         8346 => true,
@@ -2323,7 +2876,7 @@ function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
         '53-35' => true,  // Lesão de Córnea
         '8' => true,      // Antibióticos (classe 8, qualquer subclasse)
         '4' => true,      // Analgesia (classe 4)
-        '70-29' => true,  // Analgesia
+        '7-152' => true,  // Analgesia (ex.: Cetorolaco)
         '88-1' => true,   // Analgesia
         '65-87' => true,   // Diuréticos (classe 65, subclasse 87) - CORRIGIDO
     ];
@@ -2333,6 +2886,7 @@ function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
     $excecoes_profilaxias = [
         '8-34' => true,   // Antibiótico classe 8, subclasse 34 -> vai para Outros
         '7-94' => true,   // Classe 7, subclasse 94 (Hidrocortisona) -> vai para Outros
+        '70-29' => true,  // Fenitoina -> vai para Outros
 
     ];
     
@@ -2396,6 +2950,7 @@ function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
             $classe = (int)($row['CD_CLASSE'] ?? 0);
             $subclasse = (int)($row['CD_SUB_CLA'] ?? 0);
             $cd_tip_presc = (int)($row['CD_TIP_PRESC'] ?? 0);
+            $cd_produto = (int)($row['CD_PRODUTO'] ?? 0);
             $chave_classe = $classe . '-' . $subclasse;
             $chave_classe_geral = (string)$classe;
             $is_medidas_dm = isItemMedidasDMOracle(
@@ -2412,15 +2967,16 @@ function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
             // Verificar se é uma exceção de profilaxia (deve ir para Outros medicamentos)
             $is_excecao = isset($excecoes_profilaxias[$chave_classe]);
             $is_excecao_cd_tip_presc = isset($cds_tip_presc_outros[$cd_tip_presc]);
+            $is_excecao_cd_produto = isset($cds_produto_outros[$cd_produto]);
             
             // Verificar se é profilaxia (para não incluir em Outros medicamentos)
-            $is_profilaxia = !$is_excecao && !$is_excecao_cd_tip_presc && (
+            $is_profilaxia = !$is_excecao && !$is_excecao_cd_tip_presc && !$is_excecao_cd_produto && (
                 isset($profilaxias_classes[$chave_classe]) || 
                 isset($profilaxias_classes[$chave_classe_geral])
             );
             
             // Se for exceção OU não for profilaxia, vai para Outros medicamentos
-            if ($is_excecao || $is_excecao_cd_tip_presc || !$is_profilaxia) {
+            if ($is_excecao || $is_excecao_cd_tip_presc || $is_excecao_cd_produto || !$is_profilaxia) {
                 if (!$is_medidas_dm && $nome_medicamento === '') {
                     continue;
                 }
@@ -2502,7 +3058,16 @@ function obterMedicamentosPacienteOracleAtualizado($atendimento_id) {
 }
 
 function obterProfilaxiasPacienteOracleAtualizado($atendimento_id) {
+    if (isOracleMockMode()) {
+        return obterColecaoMockOraclePorAtendimento('profilaxias', $atendimento_id, []);
+    }
+
     $cds_tip_presc_outros = [
+        7983 => true,
+        7984 => true,
+        8346 => true,
+    ];
+    $cds_produto_outros = [
         7983 => true,
         7984 => true,
         8346 => true,
@@ -2522,6 +3087,7 @@ function obterProfilaxiasPacienteOracleAtualizado($atendimento_id) {
     $excecoes_profilaxias = [
         '8-34' => true,   // Antibiótico classe 8, subclasse 34 -> vai para Outros
         '7-94' => true,   // Classe 7, subclasse 94 (Hidrocortisona) -> vai para Outros
+        '70-29' => true,  // Fenitoina -> vai para Outros
     ];
 
     $sql = "
@@ -2531,11 +3097,12 @@ function obterProfilaxiasPacienteOracleAtualizado($atendimento_id) {
                 WHEN PRODUTO.CD_CLASSE = 65 AND PRODUTO.CD_SUB_CLA IN (21, 202, 113) THEN 'TEV (Anticoagulante)'
                 WHEN PRODUTO.CD_CLASSE = 53 AND PRODUTO.CD_SUB_CLA = 35 THEN 'Lesão de Córnea'
                 WHEN PRODUTO.CD_CLASSE = 8 THEN 'Antibióticos'
-                WHEN PRODUTO.CD_CLASSE IN (4, 7) THEN 'Analgesia'
-                WHEN PRODUTO.CD_CLASSE = 70 AND PRODUTO.CD_SUB_CLA = 29 THEN 'Analgesia'
+                WHEN PRODUTO.CD_CLASSE = 4 THEN 'Analgesia'
+                WHEN PRODUTO.CD_CLASSE = 7 AND PRODUTO.CD_SUB_CLA = 152 THEN 'Analgesia'
                 WHEN PRODUTO.CD_CLASSE = 88 AND PRODUTO.CD_SUB_CLA = 1 THEN 'Analgesia'
                 WHEN PRODUTO.CD_CLASSE = 65 AND PRODUTO.CD_SUB_CLA = 87 THEN 'Diuréticos'
             END AS TIPO_PROFILAXIA,
+            PRODUTO.CD_PRODUTO,
             PRODUTO.CD_CLASSE,
             PRODUTO.CD_SUB_CLA,
             IPM.CD_TIP_PRESC,
@@ -2574,8 +3141,8 @@ function obterProfilaxiasPacienteOracleAtualizado($atendimento_id) {
               OR (PRODUTO.CD_CLASSE = 65 AND PRODUTO.CD_SUB_CLA IN (21, 202, 113))
               OR (PRODUTO.CD_CLASSE = 53 AND PRODUTO.CD_SUB_CLA = 35)
               OR (PRODUTO.CD_CLASSE = 8)
-              OR (PRODUTO.CD_CLASSE IN (4, 7))
-              OR (PRODUTO.CD_CLASSE = 70 AND PRODUTO.CD_SUB_CLA = 29)
+              OR (PRODUTO.CD_CLASSE = 4)
+              OR (PRODUTO.CD_CLASSE = 7 AND PRODUTO.CD_SUB_CLA = 152)
               OR (PRODUTO.CD_CLASSE = 88 AND PRODUTO.CD_SUB_CLA = 1)
               OR (PRODUTO.CD_CLASSE = 65 AND PRODUTO.CD_SUB_CLA = 87)
           )
@@ -2592,10 +3159,15 @@ function obterProfilaxiasPacienteOracleAtualizado($atendimento_id) {
             $classe = (int)($row['CD_CLASSE'] ?? 0);
             $subclasse = (int)($row['CD_SUB_CLA'] ?? 0);
             $cd_tip_presc = (int)($row['CD_TIP_PRESC'] ?? 0);
+            $cd_produto = (int)($row['CD_PRODUTO'] ?? 0);
             $chave_excecao = $classe . '-' . $subclasse;
 
             // VERIFICAR EXCEÇÕES: se for exceção, NÃO incluir nas profilaxias
-            if (isset($excecoes_profilaxias[$chave_excecao]) || isset($cds_tip_presc_outros[$cd_tip_presc])) {
+            if (
+                isset($excecoes_profilaxias[$chave_excecao]) ||
+                isset($cds_tip_presc_outros[$cd_tip_presc]) ||
+                isset($cds_produto_outros[$cd_produto])
+            ) {
                 error_log("Exceção de profilaxia identificada: classe $classe, subclasse $subclasse - {$row['MEDICAMENTO']} (não será incluído em profilaxias)");
                 continue; // Pula este medicamento (vai para Outros medicamentos)
             }

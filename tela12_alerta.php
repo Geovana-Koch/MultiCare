@@ -18,6 +18,10 @@ function testarConexaoOracle($paciente_id, $atendimento_id) {
     if (empty($paciente_id) || empty($atendimento_id)) {
         return false;
     }
+
+    if (isOracleMockMode()) {
+        return existePacienteMockOracle($paciente_id, $atendimento_id);
+    }
     
     $sql = "
         SELECT COUNT(*) as TOTAL 
@@ -688,7 +692,7 @@ if ($sem_pacientes) {
 </head>
 <body>
     <div class="container">
-        <div class="progress">Passo 8 de 8 - Resumo da Anamnese</div>
+        <div class="progress">Passo 10 de 10 - Resumo da Anamnese</div>
         <h1>📋 Resultados da Anamnese</h1>
         
         <div class="info-oracle">

@@ -5,6 +5,54 @@ require_once 'funcoes_uteis.php';
 redirectIfNotLogged();
 
 $conn = getConnection();
+
+function colunaExisteNaTabela($conn, $tabela, $coluna) {
+    $tabela = preg_replace('/[^a-zA-Z0-9_]/', '', $tabela);
+    $coluna = preg_replace('/[^a-zA-Z0-9_]/', '', $coluna);
+    if ($tabela === '' || $coluna === '') {
+        return false;
+    }
+
+    $sql = "SELECT 1
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE()
+              AND TABLE_NAME = ?
+              AND COLUMN_NAME = ?
+            LIMIT 1";
+    $stmt = $conn->prepare($sql);
+    if (!$stmt) {
+        return false;
+    }
+
+    $stmt->bind_param("ss", $tabela, $coluna);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    return $result && $result->num_rows > 0;
+}
+
+function garantirColunasJsonAnamnese($conn, $tabela, array $colunas) {
+    $tabela = preg_replace('/[^a-zA-Z0-9_]/', '', $tabela);
+    if ($tabela === '') {
+        return;
+    }
+
+    foreach ($colunas as $coluna) {
+        $coluna = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $coluna);
+        if ($coluna === '' || colunaExisteNaTabela($conn, $tabela, $coluna)) {
+            continue;
+        }
+
+        $sql = "ALTER TABLE `{$tabela}` ADD COLUMN `{$coluna}` LONGTEXT NULL";
+        if (!$conn->query($sql)) {
+            error_log("Nao foi possivel criar a coluna {$coluna} em {$tabela}: " . $conn->error);
+        }
+    }
+}
+
+garantirColunasJsonAnamnese($conn, 'anamneses', ['gasometria_arterial', 'sinais_vitais']);
+
+$tem_coluna_gasometria = colunaExisteNaTabela($conn, 'anamneses', 'gasometria_arterial');
+$tem_coluna_sinais_vitais = colunaExisteNaTabela($conn, 'anamneses', 'sinais_vitais');
 $round_paciente_id = $_GET['round_paciente_id'] ?? 0;
 $is_edicao = isset($_GET['editar']) && $_GET['editar'] == 1;
 
@@ -147,8 +195,10 @@ unset($itens_por_tipo);
 // Buscar dados COMPLETOS do Oracle
 $medicamentos_completos = obterMedicamentosPacienteOracleAtualizado($atendimento_id);
 $profilaxias_completas = obterProfilaxiasPacienteOracleAtualizado($atendimento_id);
-$exames_bioquimicos_completos = obterExamesBioquimicosPacienteOracle($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
-$exames_hematologicos_completos = obterExamesHematologicosPacienteOracle($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
+$exames_bioquimicos_completos = obterExamesBioquimicosPacienteOracleAtualizado($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
+$exames_hematologicos_completos = obterExamesHematologicosPacienteOracleAtualizado($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
+$gasometria_arterial_oracle = obterGasometriaArterialPacienteOracle($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
+$sinais_vitais_oracle = obterSinaisVitaisPacienteOracle($atendimento_id, $periodo_historico, $data_inicio_periodo, $data_fim_periodo);
 $dispositivos_completos = obterDispositivosPacienteOracle($atendimento_id);
 
 // APLICAR FILTROS baseado nas escolhas do usuário
@@ -157,9 +207,31 @@ $medicamentos_oracle = filtrarMedicamentosPorEscolha($medicamentos_completos, $c
 
 $exames_bio_selecionados = $_SESSION['exames_bioquimicos_selecionados'] ?? [];
 $exames_bioquimicos_oracle = filtrarExamesBioquimicosPorEscolha($exames_bioquimicos_completos, $exames_bio_selecionados);
+if (isset($exames_bioquimicos_completos['Bilirrubinas Total e Frações'])) {
+    $exames_bioquimicos_oracle['Bilirrubinas Total e Frações'] = $exames_bioquimicos_completos['Bilirrubinas Total e Frações'];
+}
 
 $exames_hemato_selecionados = $_SESSION['exames_hematologicos_selecionados'] ?? [];
 $exames_hematologicos_oracle = filtrarExamesHematologicosPorEscolha($exames_hematologicos_completos, $exames_hemato_selecionados);
+foreach ([
+    'TAP - Tempo atividade protrombina (PLASMA)',
+    'KPTT/TTPA - Tempo Tromboplastina Parcial Ativada (PLASMA)',
+    'Concentrado de Hemácias',
+    'Creatina Quinase - CK Total',
+    'Ferritina',
+    'Ferro Sérico',
+    'VHS - Velocidade de Hemossedimentação'
+] as $exame_extra) {
+    if (isset($exames_hematologicos_completos[$exame_extra])) {
+        $exames_hematologicos_oracle[$exame_extra] = $exames_hematologicos_completos[$exame_extra];
+    }
+}
+
+$sinais_vitais_selecionados = $_SESSION['sinais_vitais_selecionados'] ?? [];
+$sinais_vitais_oracle = filtrarPainelPorEscolha($sinais_vitais_oracle, $sinais_vitais_selecionados);
+
+$gasometria_selecionada = $_SESSION['gasometria_arterial_selecionada'] ?? [];
+$gasometria_arterial_oracle = filtrarPainelPorEscolha($gasometria_arterial_oracle, $gasometria_selecionada);
 
 $profilaxias_selecionadas = $_SESSION['profilaxias_selecionadas'] ?? [];
 $profilaxias_oracle = filtrarProfilaxiasPorEscolha($profilaxias_completas, $profilaxias_selecionadas);
@@ -242,6 +314,20 @@ if ($is_edicao) {
                 $exames_hematologicos_oracle = $exames_hemato_salvos;
             }
         }
+
+        if ($tem_coluna_gasometria && !empty($anamnese_data['gasometria_arterial'])) {
+            $gasometria_salva = json_decode($anamnese_data['gasometria_arterial'], true);
+            if (is_array($gasometria_salva)) {
+                $gasometria_arterial_oracle = $gasometria_salva;
+            }
+        }
+
+        if ($tem_coluna_sinais_vitais && !empty($anamnese_data['sinais_vitais'])) {
+            $sinais_vitais_salvos = json_decode($anamnese_data['sinais_vitais'], true);
+            if (is_array($sinais_vitais_salvos)) {
+                $sinais_vitais_oracle = $sinais_vitais_salvos;
+            }
+        }
         
         if (!empty($anamnese_data['historico_clinico_estruturado'])) {
             $timeline_salva = json_decode($anamnese_data['historico_clinico_estruturado'], true);
@@ -260,6 +346,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'medicamentos' => trim($_POST['observacoes']['medicamentos'] ?? ''),
         'exames_bioquimicos' => trim($_POST['observacoes']['exames_bioquimicos'] ?? ''),
         'exames_hematologicos' => trim($_POST['observacoes']['exames_hematologicos'] ?? ''),
+        'gasometria_arterial' => trim($_POST['observacoes']['gasometria_arterial'] ?? ''),
+        'sinais_vitais' => trim($_POST['observacoes']['sinais_vitais'] ?? ''),
         'gerais' => trim($_POST['observacoes']['gerais'] ?? '')
     ];
     
@@ -274,6 +362,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $medicamentos_json = json_encode($medicamentos_oracle, JSON_UNESCAPED_UNICODE);
     $exames_bio_json = json_encode($exames_bioquimicos_oracle, JSON_UNESCAPED_UNICODE);
     $exames_hemato_json = json_encode($exames_hematologicos_oracle, JSON_UNESCAPED_UNICODE);
+    $gasometria_json = !empty($gasometria_arterial_oracle) ? json_encode($gasometria_arterial_oracle, JSON_UNESCAPED_UNICODE) : null;
+    $sinais_vitais_json = !empty($sinais_vitais_oracle) ? json_encode($sinais_vitais_oracle, JSON_UNESCAPED_UNICODE) : null;
     $observacoes_json = !empty($observacoes_post) ? json_encode($observacoes_post, JSON_UNESCAPED_UNICODE) : null;
     $historico = $periodo_historico; // Salva o período usado
     
@@ -287,55 +377,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($check_result->num_rows > 0) {
         $row = $check_result->fetch_assoc();
         $anamnese_id = $row['id'];
-        
-        $stmt = $conn->prepare("
-            UPDATE anamneses 
-            SET registros_clinicos = ?, 
-                dispositivos = ?, 
-                profilaxias = ?, 
-                medicamentos_prescritos = ?, 
-                exames_bioquimicos = ?, 
-                exames_hematologicos = ?, 
-                historico_clinico = ?, 
-                historico_clinico_estruturado = ?,
-                observacoes = ?,
-                atualizado_em = NOW()
-            WHERE id = ?
-        ");
-        
-        $stmt->bind_param("sssssssssi", 
-            $registros_json,
-            $dispositivos_json,
-            $profilaxias_json,
-            $medicamentos_json,
-            $exames_bio_json,
-            $exames_hemato_json,
-            $historico,
-            $historico_estruturado_json,
-            $observacoes_json,
-            $anamnese_id
-        );
+
+        $campos_update = [
+            'registros_clinicos = ?' => $registros_json,
+            'dispositivos = ?' => $dispositivos_json,
+            'profilaxias = ?' => $profilaxias_json,
+            'medicamentos_prescritos = ?' => $medicamentos_json,
+            'exames_bioquimicos = ?' => $exames_bio_json,
+            'exames_hematologicos = ?' => $exames_hemato_json
+        ];
+
+        if ($tem_coluna_gasometria) {
+            $campos_update['gasometria_arterial = ?'] = $gasometria_json;
+        }
+
+        if ($tem_coluna_sinais_vitais) {
+            $campos_update['sinais_vitais = ?'] = $sinais_vitais_json;
+        }
+
+        $campos_update['historico_clinico = ?'] = $historico;
+        $campos_update['historico_clinico_estruturado = ?'] = $historico_estruturado_json;
+        $campos_update['observacoes = ?'] = $observacoes_json;
+
+        $sql_update = "UPDATE anamneses SET " . implode(", ", array_keys($campos_update)) . ", atualizado_em = NOW() WHERE id = ?";
+        $stmt = $conn->prepare($sql_update);
+
+        $valores_update = array_values($campos_update);
+        $tipos_update = str_repeat('s', count($valores_update)) . 'i';
+        $valores_update[] = $anamnese_id;
+        $stmt->bind_param($tipos_update, ...$valores_update);
     } else {
+        $colunas_insert = [
+            'round_paciente_id' => $round_paciente_id,
+            'registros_clinicos' => $registros_json,
+            'dispositivos' => $dispositivos_json,
+            'profilaxias' => $profilaxias_json,
+            'medicamentos_prescritos' => $medicamentos_json,
+            'exames_bioquimicos' => $exames_bio_json,
+            'exames_hematologicos' => $exames_hemato_json
+        ];
+
+        if ($tem_coluna_gasometria) {
+            $colunas_insert['gasometria_arterial'] = $gasometria_json;
+        }
+
+        if ($tem_coluna_sinais_vitais) {
+            $colunas_insert['sinais_vitais'] = $sinais_vitais_json;
+        }
+
+        $colunas_insert['historico_clinico'] = $historico;
+        $colunas_insert['historico_clinico_estruturado'] = $historico_estruturado_json;
+        $colunas_insert['observacoes'] = $observacoes_json;
+
+        $nomes_colunas = implode(', ', array_keys($colunas_insert));
+        $placeholders = implode(', ', array_fill(0, count($colunas_insert), '?'));
         $stmt = $conn->prepare("
             INSERT INTO anamneses 
-            (round_paciente_id, registros_clinicos, dispositivos, profilaxias, 
-            medicamentos_prescritos, exames_bioquimicos, exames_hematologicos, 
-            historico_clinico, historico_clinico_estruturado, observacoes, data_anamnese) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
+            ({$nomes_colunas}, data_anamnese) 
+            VALUES ({$placeholders}, NOW())
         ");
-        
-        $stmt->bind_param("isssssssss", 
-            $round_paciente_id,
-            $registros_json,
-            $dispositivos_json,
-            $profilaxias_json,
-            $medicamentos_json,
-            $exames_bio_json,
-            $exames_hemato_json,
-            $historico,
-            $historico_estruturado_json,
-            $observacoes_json
-        );
+
+        $valores_insert = array_values($colunas_insert);
+        $tipos_insert = 'i' . str_repeat('s', count($valores_insert) - 1);
+        $stmt->bind_param($tipos_insert, ...$valores_insert);
     }
     
     if ($stmt->execute()) {
@@ -385,6 +489,81 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
     }
     
     return ['seta' => '→', 'classe' => 'estavel', 'percentual' => ''];
+}
+function renderizarPainelResultadosTabela($titulo, $painel, $observacao_key, $observacoes_salvas, $mensagem_vazia, $descricao = '') {
+    $quantidade_campos = count($painel['campos'] ?? []);
+    $tem_dados = !empty($painel['datas']) && !empty($painel['campos']) && !empty($painel['resultados']);
+
+    if ($quantidade_campos <= 1 || !$tem_dados) {
+        return;
+    }
+
+    ?>
+    <div class="section" data-painel-key="<?= htmlspecialchars($observacao_key) ?>">
+        <h2><?= htmlspecialchars($titulo) ?></h2>
+        <?php if ($descricao !== ''): ?>
+            <p class="painel-descricao"><?= htmlspecialchars($descricao) ?></p>
+        <?php endif; ?>
+
+        <?php if ($tem_dados): ?>
+            <div class="painel-tabela-wrapper">
+                <table class="painel-tabela">
+                    <thead>
+                        <tr>
+                            <th>Parâmetro</th>
+                            <?php foreach ($painel['datas'] as $data_coluna): ?>
+                                <th><?= htmlspecialchars($data_coluna) ?></th>
+                            <?php endforeach; ?>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($painel['campos'] as $campo): ?>
+                            <tr>
+                                <td class="painel-parametro"><?= htmlspecialchars($campo) ?></td>
+                                <?php foreach ($painel['datas'] as $data_coluna): ?>
+                                    <?php
+                                    $celula = $painel['resultados'][$campo][$data_coluna] ?? null;
+                                    $valor = trim((string) ($celula['valor'] ?? ''));
+                                    $unidade = trim((string) ($celula['unidade'] ?? ''));
+                                    $referencia = trim((string) ($celula['ref'] ?? ''));
+                                    $classe_cor = '';
+
+                                    if ($valor !== '' && $valor !== 'Não informado' && $valor !== 'NÃO PRESCRITO' && $referencia !== '') {
+                                        $classe_cor = verificarExameNormal($valor, $referencia) ? 'valor-normal' : 'valor-anormal';
+                                    }
+                                    ?>
+                                    <td>
+                                        <?php if ($celula): ?>
+                                            <div class="<?= $classe_cor ?>">
+                                                <?= htmlspecialchars($valor !== '' ? $valor : '—') ?>
+                                                <?php if ($unidade !== ''): ?>
+                                                    <span class="painel-unidade"><?= htmlspecialchars($unidade) ?></span>
+                                                <?php endif; ?>
+                                            </div>
+                                            <?php if ($referencia !== ''): ?>
+                                                <small class="painel-ref">VR: <?= htmlspecialchars($referencia) ?></small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($celula['data_coleta']) && $celula['data_coleta'] !== 'N/I'): ?>
+                                                <small class="painel-ref">Coleta: <?= htmlspecialchars($celula['data_coleta']) ?></small>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span class="painel-vazio">—</span>
+                                        <?php endif; ?>
+                                    </td>
+                                <?php endforeach; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+        <div class="observacao">
+            <label><strong>Observações sobre <?= htmlspecialchars($titulo) ?>:</strong></label>
+            <textarea name="observacoes[<?= htmlspecialchars($observacao_key) ?>]" rows="3"
+                    placeholder="Digite suas observações sobre <?= htmlspecialchars($titulo) ?>..."><?= htmlspecialchars($observacoes_salvas[$observacao_key] ?? '') ?></textarea>
+        </div>
+    </div>
+    <?php
 }
 ?>
 <!DOCTYPE html>
@@ -477,6 +656,57 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
         }
         
         /* =============== TIMELINE EM ACORDEÃO =============== */
+        .painel-descricao {
+            color: #4a5568;
+            margin-top: -10px;
+            margin-bottom: 16px;
+            font-size: 14px;
+        }
+        .painel-tabela-wrapper {
+            overflow-x: auto;
+            margin-bottom: 16px;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+        }
+        .painel-tabela {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 720px;
+            background: white;
+        }
+        .painel-tabela th,
+        .painel-tabela td {
+            border-bottom: 1px solid #e2e8f0;
+            border-right: 1px solid #edf2f7;
+            padding: 10px 12px;
+            text-align: left;
+            vertical-align: top;
+            font-size: 13px;
+        }
+        .painel-tabela th {
+            background: #f8fafc;
+            color: #2d3748;
+            font-weight: 700;
+        }
+        .painel-parametro {
+            background: #f8fafc;
+            font-weight: 600;
+            min-width: 180px;
+        }
+        .painel-unidade {
+            color: #718096;
+            font-size: 12px;
+        }
+        .painel-ref {
+            display: block;
+            color: #718096;
+            margin-top: 4px;
+            font-size: 11px;
+        }
+        .painel-vazio {
+            color: #a0aec0;
+        }
+
         .timeline-container {
             margin-top: 20px;
         }
@@ -888,9 +1118,7 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
             outline: none;
         }
         .exame-result { 
-            display: flex; 
-            justify-content: space-between; 
-            padding: 12px; 
+            padding: 16px 0; 
             border-bottom: 1px solid #e2e8f0;
             transition: background 0.3s;
         }
@@ -899,6 +1127,60 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
         }
         .exame-result:last-child {
             border-bottom: none;
+        }
+        .exame-tabela {
+            display: grid;
+            grid-template-columns: minmax(230px, 1.1fr) minmax(0, 2fr);
+            gap: 18px;
+            align-items: start;
+            padding: 0 12px;
+        }
+        .exame-identificacao {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 0;
+        }
+        .exame-nome {
+            font-size: 16px;
+            font-weight: bold;
+            color: #2d3748;
+        }
+        .exame-meta {
+            font-size: 12px;
+            color: #718096;
+            line-height: 1.5;
+        }
+        .exame-colunas {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(160px, 1fr);
+            gap: 12px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+        .exame-coluna {
+            min-width: 0;
+        }
+        .exame-coluna-data {
+            text-align: center;
+            color: #3182ce;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+        .exame-coluna-valor {
+            display: block;
+            text-align: center;
+            min-height: 74px;
+            padding: 12px 10px;
+            border-radius: 6px;
+            line-height: 1.35;
+        }
+        .exame-coluna-valor small {
+            display: block;
+            margin-top: 4px;
+            font-size: 12px;
         }
         .valor-normal { 
             color: #276749; 
@@ -911,6 +1193,13 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
             color: #c53030; 
             font-weight: bold;
             background: #fff5f5;
+            padding: 2px 8px;
+            border-radius: 3px;
+        }
+        .valor-neutro {
+            color: #4a5568;
+            font-weight: bold;
+            background: #edf2f7;
             padding: 2px 8px;
             border-radius: 3px;
         }
@@ -986,6 +1275,11 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
             color: #718096;
             margin-top: 5px;
             padding: 3px 0;
+        }
+        @media (max-width: 900px) {
+            .exame-tabela {
+                grid-template-columns: 1fr;
+            }
         }
 
         .timeline-date-content {
@@ -1160,6 +1454,7 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                     </div>
                 </div>
             </div>
+
             
             <!-- Registros Clínicos -->
             <div class="section">
@@ -1218,7 +1513,18 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                             placeholder="Digite suas observações..."><?= htmlspecialchars($observacoes_salvas['alergias'] ?? '') ?></textarea>
                 </div>
             </div>
-            
+
+            <?php
+            renderizarPainelResultadosTabela(
+                'Sinais Vitais',
+                $sinais_vitais_oracle,
+                'sinais_vitais',
+                $observacoes_salvas,
+                'Nenhum sinal vital encontrado para o atendimento.',
+                'Janela baseada na visão dos últimos sinais vitais e glicemia prescrita.'
+            );
+            ?>
+             
             <!-- Dispositivos -->
             <div class="section">
                 <h2>Dispositivos</h2>
@@ -1356,6 +1662,52 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                 <h2>Exames Bioquímicos</h2>
                 <?php if (!empty($exames_bioquimicos_oracle)): ?>
                     <?php foreach($exames_bioquimicos_oracle as $exame => $dados_exame): 
+                        if (($dados_exame['tipo'] ?? '') === 'painel'):
+                    ?>
+                        <div style="margin-bottom: 18px;">
+                            <strong style="display: block; margin-bottom: 10px; color: #4a5568; font-size: 16px;"><?= htmlspecialchars($exame) ?></strong>
+                            <div class="painel-tabela-wrapper">
+                                <table class="painel-tabela">
+                                    <thead>
+                                        <tr>
+                                            <th>Parâmetro</th>
+                                            <?php foreach (($dados_exame['datas'] ?? []) as $data_coluna): ?>
+                                                <th><?= htmlspecialchars($data_coluna) ?></th>
+                                            <?php endforeach; ?>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach (($dados_exame['campos'] ?? []) as $campo): ?>
+                                            <tr>
+                                                <td class="painel-parametro"><?= htmlspecialchars($campo) ?></td>
+                                                <?php foreach (($dados_exame['datas'] ?? []) as $data_coluna): ?>
+                                                    <?php
+                                                    $celula = $dados_exame['resultados'][$campo][$data_coluna] ?? null;
+                                                    $valor = trim((string) ($celula['valor'] ?? ''));
+                                                    $unidade = trim((string) ($celula['unidade'] ?? ''));
+                                                    $referencia = trim((string) ($celula['ref'] ?? ''));
+                                                    $classe_cor = '';
+                                                    if ($valor !== '' && $referencia !== '') {
+                                                        $classe_cor = verificarExameNormal($valor, $referencia) ? 'valor-normal' : 'valor-anormal';
+                                                    }
+                                                    ?>
+                                                    <td>
+                                                        <?php if ($celula): ?>
+                                                            <div class="<?= $classe_cor ?>"><?= htmlspecialchars($valor !== '' ? $valor : '—') ?><?php if ($unidade !== ''): ?> <span class="painel-unidade"><?= htmlspecialchars($unidade) ?></span><?php endif; ?></div>
+                                                            <?php if ($referencia !== ''): ?><small class="painel-ref">VR: <?= htmlspecialchars($referencia) ?></small><?php endif; ?>
+                                                            <?php if (!empty($celula['data_coleta']) && $celula['data_coleta'] !== 'N/I'): ?><small class="painel-ref">Coleta: <?= htmlspecialchars($celula['data_coleta']) ?></small><?php endif; ?>
+                                                        <?php else: ?>
+                                                            <span class="painel-vazio">—</span>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                <?php endforeach; ?>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    <?php else:
                         $tem_valor = isset($dados_exame['valor']) && trim((string) $dados_exame['valor']) !== '';
                         $valor_exibir = $tem_valor ? $dados_exame['valor'] : 'Não realizado';
                         $ref_exibir = !empty($dados_exame['ref']) ? $dados_exame['ref'] : 'N/A';
@@ -1421,6 +1773,7 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                                 </details>
                             </div>
                         <?php endif; ?>
+                    <?php endif; ?>
                     <?php endforeach; ?>
                 <?php else: ?>
                     <p class="sem-dados">Nenhum exame bioquímico encontrado no período selecionado.</p>
@@ -1438,6 +1791,52 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                 <h2>Exames Hematológicos</h2>
                 <?php if (!empty($exames_hematologicos_oracle)): ?>
                     <?php foreach($exames_hematologicos_oracle as $exame => $dados_exame): 
+                        if (($dados_exame['tipo'] ?? '') === 'painel'):
+                    ?>
+                        <div style="margin-bottom: 18px;">
+                            <strong style="display: block; margin-bottom: 10px; color: #4a5568; font-size: 16px;"><?= htmlspecialchars($exame) ?></strong>
+                            <div class="painel-tabela-wrapper">
+                                <table class="painel-tabela">
+                                    <thead>
+                                        <tr>
+                                            <th>Parâmetro</th>
+                                            <?php foreach (($dados_exame['datas'] ?? []) as $data_coluna): ?>
+                                                <th><?= htmlspecialchars($data_coluna) ?></th>
+                                            <?php endforeach; ?>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach (($dados_exame['campos'] ?? []) as $campo): ?>
+                                            <tr>
+                                                <td class="painel-parametro"><?= htmlspecialchars($campo) ?></td>
+                                                <?php foreach (($dados_exame['datas'] ?? []) as $data_coluna): ?>
+                                                    <?php
+                                                    $celula = $dados_exame['resultados'][$campo][$data_coluna] ?? null;
+                                                    $valor = trim((string) ($celula['valor'] ?? ''));
+                                                    $unidade = trim((string) ($celula['unidade'] ?? ''));
+                                                    $referencia = trim((string) ($celula['ref'] ?? ''));
+                                                    $classe_cor = '';
+                                                    if ($valor !== '' && $referencia !== '') {
+                                                        $classe_cor = verificarExameNormal($valor, $referencia) ? 'valor-normal' : 'valor-anormal';
+                                                    }
+                                                    ?>
+                                                    <td>
+                                                        <?php if ($celula): ?>
+                                                            <div class="<?= $classe_cor ?>"><?= htmlspecialchars($valor !== '' ? $valor : '—') ?><?php if ($unidade !== ''): ?> <span class="painel-unidade"><?= htmlspecialchars($unidade) ?></span><?php endif; ?></div>
+                                                            <?php if ($referencia !== ''): ?><small class="painel-ref">VR: <?= htmlspecialchars($referencia) ?></small><?php endif; ?>
+                                                            <?php if (!empty($celula['data_coleta']) && $celula['data_coleta'] !== 'N/I'): ?><small class="painel-ref">Coleta: <?= htmlspecialchars($celula['data_coleta']) ?></small><?php endif; ?>
+                                                        <?php else: ?>
+                                                            <span class="painel-vazio">—</span>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                <?php endforeach; ?>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    <?php else:
                         $tem_valor = isset($dados_exame['valor']) && trim((string) $dados_exame['valor']) !== '';
                         $valor_exibir = $tem_valor ? $dados_exame['valor'] : 'Não realizado';
                         $ref_exibir = !empty($dados_exame['ref']) ? $dados_exame['ref'] : 'N/A';
@@ -1502,6 +1901,7 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                                     </div>
                                 </details>
                             </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                     <?php endforeach; ?>
                 <?php else: ?>
@@ -1809,6 +2209,16 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
             <!-- Observações Gerais -->
             <div class="section">
                 <h2>Observações Gerais</h2>
+            <?php
+            renderizarPainelResultadosTabela(
+                'Gasometria Arterial',
+                $gasometria_arterial_oracle,
+                'gasometria_arterial',
+                $observacoes_salvas,
+                'Nenhum resultado de gasometria arterial encontrado no período selecionado.'
+            );
+            ?>
+
                 <textarea name="observacoes[gerais]" rows="5" 
                           placeholder="Digite observações gerais sobre o paciente..."><?= htmlspecialchars($observacoes_salvas['gerais'] ?? '') ?></textarea>
             </div>
@@ -1845,6 +2255,156 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
                 }
             }
         }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const painelGasometria = document.querySelector('[data-painel-key="gasometria_arterial"]');
+            const secoes = Array.from(document.querySelectorAll('.section'));
+            const secaoHematologica = secoes.find((secao) => {
+                const titulo = secao.querySelector('h2');
+                return titulo && titulo.textContent.trim() === 'Exames Hematológicos';
+            });
+
+            if (painelGasometria && secaoHematologica && painelGasometria !== secaoHematologica.nextElementSibling) {
+                secaoHematologica.insertAdjacentElement('afterend', painelGasometria);
+            }
+        });
+
+        function escaparHtml(valor) {
+            return String(valor ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function obterDataColunaDaLinha(texto) {
+            const textoLimpo = String(texto || '').replace(/\s+/g, ' ').trim();
+            const matchCompleto = textoLimpo.match(/(\d{2}\/\d{2}\/\d{4}(?:\s+\d{2}:\d{2})?)/);
+            if (matchCompleto) {
+                return {
+                    rotulo: matchCompleto[1].slice(0, 5),
+                    titulo: matchCompleto[1]
+                };
+            }
+
+            const matchCurto = textoLimpo.match(/(\d{2}\/\d{2})/);
+            if (matchCurto) {
+                return {
+                    rotulo: matchCurto[1],
+                    titulo: textoLimpo
+                };
+            }
+
+            return {
+                rotulo: 'Sem data',
+                titulo: textoLimpo || 'Sem data'
+            };
+        }
+
+        function extrairTextoDireto(elemento) {
+            return Array.from(elemento.childNodes)
+                .filter(node => node.nodeType === Node.TEXT_NODE)
+                .map(node => node.textContent)
+                .join(' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function montarTabelaExamesHistoricos() {
+            document.querySelectorAll('.section').forEach(section => {
+                const titulo = section.querySelector('h2');
+                if (!titulo) {
+                    return;
+                }
+
+                const textoTitulo = titulo.textContent || '';
+                if (!textoTitulo.includes('Exames Bio') && !textoTitulo.includes('Exames Hema')) {
+                    return;
+                }
+
+                section.querySelectorAll('.exame-result').forEach(resultEl => {
+                    if (resultEl.querySelector('.exame-tabela')) {
+                        return;
+                    }
+
+                    const spansDiretos = Array.from(resultEl.children).filter(child => child.tagName === 'SPAN');
+                    if (spansDiretos.length < 2) {
+                        return;
+                    }
+
+                    const infoSpan = spansDiretos[0];
+                    const valorSpan = spansDiretos[1];
+                    const dataColetaSpan = infoSpan.querySelector('.data-coleta');
+                    const linhasMeta = dataColetaSpan
+                        ? dataColetaSpan.innerText.split('\n').map(item => item.trim()).filter(Boolean)
+                        : [];
+
+                    const colunaAtualData = obterDataColunaDaLinha(linhasMeta[0] || linhasMeta[1] || '');
+                    const vrAtual = valorSpan.querySelector('small')
+                        ? valorSpan.querySelector('small').textContent.replace(/[()]/g, '').replace(/^VR:\s*/i, '').trim()
+                        : '';
+
+                    const colunas = [{
+                        rotulo: colunaAtualData.rotulo,
+                        titulo: colunaAtualData.titulo,
+                        valor: extrairTextoDireto(valorSpan),
+                        vr: vrAtual,
+                        classe: valorSpan.classList.contains('valor-anormal') ? 'valor-anormal' :
+                            (valorSpan.classList.contains('valor-normal') ? 'valor-normal' : 'valor-neutro')
+                    }];
+
+                    let proximo = resultEl.nextElementSibling;
+                    while (proximo && (proximo.classList.contains('historico-comparativo') || proximo.classList.contains('historico-exames'))) {
+                        proximo.querySelectorAll('details > div > div, .historico-exames-item').forEach(item => {
+                            const spans = item.querySelectorAll('span');
+                            const dataTexto = spans.length ? spans[0].textContent.replace(/:\s*$/, '').trim() : item.textContent.trim();
+                            const valorHistorico = Array.from(spans).find(span =>
+                                span.classList.contains('valor-normal') || span.classList.contains('valor-anormal')
+                            );
+                            const vrHistorico = item.querySelector('small')
+                                ? item.querySelector('small').textContent.replace(/[()]/g, '').replace(/^VR:\s*/i, '').trim()
+                                : '';
+                            const colunaData = obterDataColunaDaLinha(dataTexto);
+
+                            colunas.push({
+                                rotulo: colunaData.rotulo,
+                                titulo: colunaData.titulo,
+                                valor: valorHistorico ? valorHistorico.textContent.trim() : '',
+                                vr: vrHistorico,
+                                classe: valorHistorico && valorHistorico.classList.contains('valor-anormal') ? 'valor-anormal' : 'valor-normal'
+                            });
+                        });
+
+                        const remover = proximo;
+                        proximo = proximo.nextElementSibling;
+                        remover.remove();
+                    }
+
+                    const nomeExame = extrairTextoDireto(infoSpan);
+                    const metaHtml = linhasMeta.map(linha => `<div>${escaparHtml(linha)}</div>`).join('');
+                    const colunasHtml = colunas.map(coluna => `
+                        <div class="exame-coluna">
+                            <div class="exame-coluna-data" title="${escaparHtml(coluna.titulo)}">${escaparHtml(coluna.rotulo)}</div>
+                            <span class="exame-coluna-valor ${coluna.classe}">
+                                ${escaparHtml(coluna.valor)}
+                                ${coluna.vr ? `<small>VR: ${escaparHtml(coluna.vr)}</small>` : ''}
+                            </span>
+                        </div>
+                    `).join('');
+
+                    resultEl.innerHTML = `
+                        <div class="exame-tabela">
+                            <div class="exame-identificacao">
+                                <div class="exame-nome">${escaparHtml(nomeExame)}</div>
+                                <div class="exame-meta">${metaHtml}</div>
+                            </div>
+                            <div class="exame-colunas">${colunasHtml}</div>
+                        </div>
+                    `;
+                });
+            });
+        }
         
         // Auto-resize textareas
         document.querySelectorAll('textarea').forEach(textarea => {
@@ -1856,6 +2416,8 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
         
         // Auto resize ao carregar
         window.addEventListener('load', function() {
+            montarTabelaExamesHistoricos();
+
             document.querySelectorAll('textarea').forEach(textarea => {
                 textarea.style.height = 'auto';
                 textarea.style.height = (textarea.scrollHeight) + 'px';
@@ -1944,3 +2506,4 @@ function calcularVariacaoExame($valor_atual, $valor_anterior) {
 </body>
 
 </html>
+

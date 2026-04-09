@@ -111,11 +111,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flex-grow: 1; 
             font-size: 18px;
         }
+        .form-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
         .buttons { 
             display: flex; 
             gap: 10px; 
-            justify-content: center; 
+            justify-content: flex-end; 
             margin-top: 30px;
+        }
+        .buttons.buttons-inline {
+            margin-top: 0;
+            margin-left: auto;
         }
 
         .btn:hover { background: #5a67d8; }
@@ -150,7 +162,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .btn-secondary:hover { background: #cbd5e0; }
         .select-all { 
-            margin-bottom: 20px; 
+            margin-bottom: 0; 
             padding: 10px; 
             background: #edf2f7; 
             border-radius: 5px;
@@ -183,6 +195,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             .setor-info {
                 font-size: 16px;
                 line-height: 1.4;
+            }
+            .form-toolbar {
+                flex-direction: column;
+                align-items: stretch;
             }
             .buttons {
                 flex-direction: column;
@@ -223,11 +239,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         
         <form method="POST" id="formSetores">
-            <div class="select-all">
-                <label>
-                    <input type="checkbox" id="selectAll">
-                    <strong>Selecionar Todos</strong>
-                </label>
+            <div class="form-toolbar">
+                <div class="select-all">
+                    <label>
+                        <input type="checkbox" id="selectAll">
+                        <strong>Selecionar Todos</strong>
+                    </label>
+                </div>
+                <div class="buttons buttons-inline">
+                    <a href="dashboard.php" class="btn btn-secondary">Voltar</a>
+                    <button type="submit" class="btn btn-primary" <?= empty($setores) ? 'disabled' : '' ?>>Confirmar</button>
+                </div>
             </div>
             
             <div class="setor-list">
@@ -248,10 +270,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endif; ?>
             </div>
             
-            <div class="buttons">
-                <a href="dashboard.php" class="btn btn-secondary">Voltar</a>
-                <button type="submit" class="btn btn-primary" <?= empty($setores) ? 'disabled' : '' ?>>Confirmar</button>
-            </div>
         </form>
     </div>
 

@@ -105,11 +105,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-size: 14px;
             margin-top: 5px;
         }
+        .form-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
         .buttons { 
             display: flex; 
             gap: 10px; 
-            justify-content: center; 
+            justify-content: flex-end; 
             margin-top: 30px;
+        }
+        .buttons.buttons-inline {
+            margin-top: 0;
+            margin-left: auto;
         }
 
         .btn { 
@@ -145,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         .btn-secondary:hover { background: #cbd5e0; }
         .select-all { 
-            margin-bottom: 20px; 
+            margin-bottom: 0; 
             padding: 10px; 
             background: #edf2f7; 
             border-radius: 5px;
@@ -181,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <div class="container">
-        <div class="progress">Passo 2 de 8 - Dispositivos</div>
+        <div class="progress">Passo 3 de 10 - Dispositivos</div>
         <h1>Dispositivos</h1>
         <a href="dashboard.php" class="btn btn-secondary back-btn">← Voltar para Dashboard</a>
         
@@ -196,11 +208,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
         
         <form method="POST" id="formDispositivos">
-            <div class="select-all">
-                <label>
-                    <input type="checkbox" id="selectAll">
-                    <strong>Selecionar Todos</strong>
-                </label>
+            <div class="form-toolbar">
+                <div class="select-all">
+                    <label>
+                        <input type="checkbox" id="selectAll">
+                        <strong>Selecionar Todos</strong>
+                    </label>
+                </div>
+                <div class="buttons buttons-inline">
+                    <a href="tela6_sinais_vitais.php" class="btn btn-secondary">Voltar</a>
+                    <button type="submit" class="btn btn-primary">Confirmar</button>
+                </div>
             </div>
             
             <div class="dispositivos-list">
@@ -220,10 +238,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endforeach; ?>
             </div>
             
-            <div class="buttons">
-                <a href="tela5_registros.php" class="btn btn-secondary">Voltar</a>
-                <button type="submit" class="btn btn-primary">Confirmar</button>
-            </div>
         </form>
     </div>
 

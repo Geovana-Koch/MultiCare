@@ -1,0 +1,3 @@
+ALTER TABLE anamneses
+    ADD COLUMN IF NOT EXISTS gasometria_arterial LONGTEXT NULL,
+    ADD COLUMN IF NOT EXISTS sinais_vitais LONGTEXT NULL;

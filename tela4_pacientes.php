@@ -502,12 +502,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             margin: 10px 0;
             font-size: 14px;
         }
+        .form-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
         .buttons { 
             display: flex; 
             gap: 10px; 
             justify-content: center; 
             margin-top: 20px;
             flex-wrap: wrap;
+        }
+        .buttons.buttons-inline {
+            justify-content: flex-end;
+            margin-top: 0;
+            margin-left: auto;
+        }
+        #formPacientes > .buttons:not(.buttons-inline),
+        #formPacientes .pacientes-table + #atendimentos-container + .buttons:not(.buttons-inline) {
+            display: none;
         }
 
         .btn { 
@@ -551,7 +568,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             transform: translateY(-2px);
         }
         .select-all { 
-            margin-bottom: 15px; 
+            margin-bottom: 0; 
             padding: 12px 15px; 
             background: #edf2f7; 
             border-radius: 8px;
@@ -734,6 +751,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 margin-bottom: 15px;
             }
 
+            .form-toolbar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
             .buttons {
                 flex-direction: column;
             }
@@ -822,9 +844,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <?php endif; ?>
         
         <form method="POST" id="formPacientes">
-            <div class="select-all">
-                <input type="checkbox" id="selectAll" class="checkbox">
-                <label for="selectAll"><strong>Selecionar Todos os Pacientes</strong></label>
+            <div class="form-toolbar">
+                <div class="select-all">
+                    <input type="checkbox" id="selectAll" class="checkbox">
+                    <label for="selectAll"><strong>Selecionar Todos os Pacientes</strong></label>
+                </div>
+                <div class="buttons buttons-inline">
+                    <a href="tela3_setores.php" class="btn btn-secondary">Voltar</a>
+                    <button type="submit" class="btn btn-primary" onclick="return validarSelecao()" <?= empty($pacientes) ? 'disabled' : '' ?>>Confirmar</button>
+                </div>
             </div>
             
             <?php if (empty($pacientes)): ?>

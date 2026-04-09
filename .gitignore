@@ -1,0 +1,9 @@
+config.local.php
+config_oracle.local.php
+
+/.idea/
+/.vscode/
+/vendor/
+/node_modules/
+/logs/
+/*.log

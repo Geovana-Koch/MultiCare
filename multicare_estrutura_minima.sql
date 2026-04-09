@@ -1,5 +1,6 @@
--- MultiCare - Estrutura minima para novo banco local
--- Importacao recomendada via HeidiSQL / MySQL / MariaDB
+-- MultiCare - estrutura minima
+-- Importe este arquivo primeiro se quiser criar o schema
+-- e depois rode multicare_dados_ficticios.sql para popular.
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
@@ -77,6 +78,8 @@ CREATE TABLE `anamneses` (
   `medicamentos_prescritos` longtext DEFAULT NULL,
   `exames_bioquimicos` longtext DEFAULT NULL,
   `exames_hematologicos` longtext DEFAULT NULL,
+  `gasometria_arterial` longtext DEFAULT NULL,
+  `sinais_vitais` longtext DEFAULT NULL,
   `historico_clinico` varchar(50) DEFAULT NULL,
   `historico_clinico_estruturado` longtext DEFAULT NULL,
   `observacoes` longtext DEFAULT NULL,
@@ -126,24 +129,7 @@ CREATE TABLE `logs_sistema` (
     FOREIGN KEY (`usuario_id`) REFERENCES `usuarios` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-INSERT INTO `usuarios` (
-  `id`,
-  `cpf`,
-  `nome`,
-  `senha`,
-  `tipo`,
-  `registro_profissional`,
-  `especialidade`,
-  `ativo`
-) VALUES (
-  1,
-  '111.111.111-11',
-  'Administrador MultiCare',
-  '$2y$10$Rl9pgxkP1UD8p94zIhdKsuAIjswA6xfUaA/lEkStYayY1u00oQf.q',
-  'administrador',
-  'ADMIN',
-  'Gestao do Sistema',
-  1
-);
+INSERT INTO `usuarios` (`id`, `cpf`, `nome`, `senha`, `tipo`, `registro_profissional`, `especialidade`, `ativo`) VALUES
+  (1, '111.111.111-11', 'Administrador MultiCare', '$2b$10$mtaVE3O2DVDZ8oEX9.J1i.VzSDQ/aGe2yUYRegJB32oJAXyPRXk0y', 'administrador', 'ADMIN', 'Gestao do Sistema', 1);
 
 SET FOREIGN_KEY_CHECKS = 1;

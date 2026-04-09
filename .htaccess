@@ -12,3 +12,7 @@ Options -Indexes
 <FilesMatch "\.(htaccess|htpasswd|ini|log|sh|sql)$">
     Require all denied
 </FilesMatch>
+
+<FilesMatch "^(config\.local\.php|config_oracle\.local\.php)$">
+    Require all denied
+</FilesMatch>

@@ -1,365 +1,214 @@
 # MultiCare
 
-Sistema web em PHP para apoio ao round farmaceutico hospitalar, com autenticacao local em MySQL e consulta de dados clinicos em Oracle.
+Guia público para subir o projeto no GitHub sem expor credenciais reais e ainda conseguir testar localmente com XAMPP/phpMyAdmin.
 
-## Visao geral
+## O que mudou nesta versão
 
-O MultiCare foi estruturado para apoiar o fluxo de avaliacao farmaceutica de pacientes internados. O sistema permite:
+- Credenciais reais foram removidas de `config.php` e `config_oracle.php`.
+- A configuração local agora fica em arquivos não versionados:
+  - `config.local.php`
+  - `config_oracle.local.php`
+- O sistema pode rodar em modo mock quando o Oracle real não estiver disponível.
+- O antigo dump com dados sensíveis foi substituído por arquivos SQL fictícios.
 
-- autenticar usuarios localmente;
-- cadastrar usuarios em pagina dedicada;
-- abrir rounds por usuario;
-- selecionar setores e pacientes internados vindos do Oracle;
-- configurar quais blocos de dados serao coletados;
-- gerar e salvar anamnese estruturada por paciente;
-- consultar anamneses ja registradas;
-- acompanhar rounds em andamento e rounds concluidos.
+## Arquivos importantes
 
-## Arquitetura atual
-
-O projeto usa duas fontes de dados:
-
-- `MySQL`: autenticacao, controle de rounds, associacao de pacientes ao round, anamneses e logs.
-- `Oracle`: setores, pacientes internados, prescricoes, dispositivos, profilaxias, exames e historico clinico.
-
-### Papel de cada banco
-
-`config.php`
-- abre a sessao;
-- conecta no MySQL via `mysqli`;
-- protege paginas com `redirectIfNotLogged()`;
-- pode restringir acesso por IP/CIDR quando `MULTICARE_ALLOWED_NETWORKS` estiver configurado.
-
-`config_oracle.php`
-- conecta no Oracle via `oci_connect()`;
-- executa queries Oracle com tratamento basico de erro;
-- em `localhost`, pode retornar `false` sem derrubar a aplicacao inteira.
-
-## Fluxo principal do sistema
-
-1. Acesso em `index.php`
-- login por CPF e senha;
-- validacao de senha com `password_verify()`;
-- link para cadastro em `cadastro.php`;
-- redirecionamento para `dashboard.php`.
-
-2. Cadastro em `cadastro.php`
-- cria usuarios na tabela `usuarios`;
-- registra nome, CPF, tipo, registro profissional e especialidade;
-- salva a senha com hash do PHP.
-
-3. Dashboard em `dashboard.php`
-- lista round em andamento do usuario;
-- mostra rounds recentes;
-- permite excluir rounds do proprio usuario;
-- executa limpeza automatica de rounds vazios com mais de 1 hora.
-
-4. Abertura de round em `tela3_setores.php`
-- cria um registro em `rounds` quando necessario;
-- consulta setores no Oracle;
-- salva setores escolhidos em sessao e em `round_setores`.
-
-5. Selecao de pacientes em `tela4_pacientes.php`
-- busca pacientes internados no Oracle pelos setores escolhidos;
-- salva os selecionados em `round_pacientes`;
-- vincula `paciente_id`, `atendimento_id` e `fonte_dados = 'oracle'`.
-
-6. Configuracao da coleta clinica
-- `tela5_registros.php`: diagnostico, comorbidade, MUC e alergias;
-- `tela6_dispositivos.php`: dispositivos;
-- `tela7_profilaxias.php`: profilaxias;
-- `tela8_medicamentos.php`: coleta ou nao de medicamentos prescritos;
-- `tela9_exames_bioquimicos.php`: exames bioquimicos;
-- `tela10_exames_hematologicos.php`: exames hematologicos;
-- `tela11_historico.php`: periodo do historico e topicos do resumo.
-
-7. Resumo antes da anamnese em `tela12_alerta.php`
-- valida se paciente e atendimento existem no Oracle;
-- apresenta os pacientes do round com dados resumidos;
-- encaminha para a anamnese do primeiro paciente.
-
-8. Registro da anamnese em `tela13_anamnese.php`
-- carrega dados completos do paciente no Oracle;
-- aplica filtros definidos nas telas anteriores;
-- salva blocos estruturados em JSON na tabela `anamneses`;
-- permite edicao, exceto quando o round ja estiver concluido.
-
-9. Consulta da anamnese em `consultar_anamnese.php`
-- reabre a anamnese salva;
-- decodifica os campos JSON;
-- complementa dados clinicos com Oracle quando necessario.
-
-10. Visualizacao e fechamento
-- `ver_round.php`: exibe pacientes, status e anamneses do round;
-- `concluir_round.php`: marca o round como `concluido`;
-- `logout.php`: encerra a sessao.
-
-## Estrutura de arquivos
-
-### Arquivos principais
-
-- `index.php`: login.
-- `cadastro.php`: cadastro de usuarios.
-- `dashboard.php`: painel principal.
-- `tela3_setores.php` a `tela13_anamnese.php`: fluxo operacional do round.
-- `consultar_anamnese.php`: visualizacao da anamnese.
-- `ver_round.php`: consulta do round.
-- `concluir_round.php`: finalizacao do round.
-- `funcoes_uteis.php`: funcoes de integracao, formatacao e consultas.
-- `config.php`: sessao e MySQL.
-- `config_oracle.php`: Oracle OCI8.
-- `.htaccess`: `DirectoryIndex`, reescrita e bloqueio basico de arquivos sensiveis.
-
+- `config.php`: leitura da configuração local do MySQL.
+- `config_oracle.php`: leitura da configuração Oracle e ativação do modo mock.
+- `config.local.example.php`: modelo de configuração local do MySQL.
+- `config_oracle.local.example.php`: modelo de configuração Oracle/local mock.
+- `mock_oracle_data.php`: dados fictícios que simulam o Oracle.
+- `multicare.sql`: importação completa para ambiente local.
+- `multicare_estrutura_minima.sql`: somente schema mínimo.
+- `multicare_dados_ficticios.sql`: seed complementar com dados fictícios.
+- `teste_oracle.php`: tela simples para validar se o ambiente está em mock ou conectado ao Oracle real.
 
 ## Requisitos
 
-- Windows com XAMPP ou ambiente equivalente
-- Apache
-- PHP 8.1 com extensoes:
-  - `mysqli`
-  - `session`
-  - `json`
-  - `oci8`
-- MySQL/MariaDB para a base local
-- Oracle Instant Client para o acesso ao banco hospitalar
+- Windows com XAMPP
+- Apache e MySQL ligados
+- Projeto em `C:\xampp\htdocs\MultiCare`
+- PHP com `mysqli`, `json` e `session`
+- `oci8` apenas se você realmente quiser integrar com Oracle real
 
-## Instalacao local
+## Passo a passo no XAMPP
 
-1. Coloque o projeto em `C:\xampp\htdocs\MultiCare`.
-2. Aponte o Apache do XAMPP para esse diretorio.
-3. Garanta que o PHP tenha `mysqli` e `oci8` habilitados.
-4. Crie a base local `multicare` no MySQL.
-5. Ajuste as credenciais em `config.php`.
-6. Ajuste as credenciais e o host Oracle em `config_oracle.php`.
-7. Inicie Apache e MySQL.
-8. Acesse:
+### 1. Copiar o projeto
 
-http://localhost/MultiCare/
+Coloque a pasta do projeto em:
 
-
-## Como configurar o oci8 para conexão ao banco Oracle?
-Primeiro precisa ver a versão do PHP<br>
-Criar um arquivo com o seguinte conteúdo:
-
-< ?php<br>
-phpinfo();<br>
-? >
-
-- **PASSO 1:**
-Baixar instant client em https://www.oracle.com/br/database/technologies/instant-client/downloads.html para a versão 8.1.25 do PHP. ARQUIVO: instantclient-basic-windows.x64-21.20.0.0.0dbru.zip
-
-- **PASSO 2:**
-colar o oci.dll no xampp/apache/bin e no xampp/php
-
-- **PASSO 3:**
-Baixar o php_oci8-3.2.1-8.1-ts-vs16-x64 em https://windows.php.net/downloads/pecl/releases/oci8/3.2.1/
-
-- **PASSO 4:**
-Extrair os arquivos
-
-- **PASSO 5:**
-Copiar o php_oci8_11g.dll e colar no xamp/php/ext
-
-- **PASSO 6:**
-Renomear php_oci8_19. dll para php_oci8.dll (Não existe php_oci8.dll para PHP 8.1), copiar e colar no xamp/php/ext
-
-- **PASSO 7:**
-Configure extension=php_oci8_19g.dll no php.ini
-
-- **PASSO 8:**<br>
-Tecle Win + X <br>
-Clique em Sistema <br>
-Vá em Configurações avançadas do sistema <br>
-Em Variáveis de ambiente você vai encontrar: <br>
-Variáveis de usuário e Variáveis do sistema
-Em Variáveis de usuário vá em - Path - Editar - Procurar e insira o caminho C:\oracle\instantclient em primeiro lugar <br>
-Depois em Variáveis do sistema adicione: <br>
-Variável: NLS_LANG            Valor: AMERICAN_AMERICA.AL32UTF8 <br>
-Variável: ORACLE_HOME            Valor: C:\oracle\instantclient<br>
-Em Variável: Path - Editar - Procurar e inserir o caminho C:\oracle\instantclient em primeiro lugar <br>
-Variável: TNS_ADMIN          Valor: C:\oracle\instantclient
-
-
-## Configuracao do MySQL
-
-O arquivo `config.php` espera:
-
-```php
-define('DB_HOST', 'localhost');
-define('DB_USER', 'root');
-define('DB_PASS', '');
-define('DB_NAME', 'multicare');
+```text
+C:\xampp\htdocs\MultiCare
 ```
 
-### Tabelas locais esperadas
+### 2. Criar os arquivos locais de configuração
 
-Pelo codigo atual, o banco local deve conter ao menos estas tabelas:
+Copie:
 
-- `usuarios`
-- `rounds`
-- `round_pacientes`
-- `round_setores`
-- `anamneses`
-- `logs_sistema`
-- possivelmente `pacientes` e `setores` para fluxos antigos ou complementares
+- `config.local.example.php` para `config.local.php`
+- `config_oracle.local.example.php` para `config_oracle.local.php`
 
-### Campos identificados no codigo
-
-`usuarios`
-- `id`
-- `nome`
-- `cpf`
-- `senha`
-
-`rounds`
-- `id`
-- `usuario_id`
-- `status`
-- `data_round`
-
-`round_pacientes`
-- `id`
-- `round_id`
-- `paciente_id`
-- `atendimento_id`
-- `status`
-- `fonte_dados`
-
-`round_setores`
-- `round_id`
-- `setor_id`
-
-`anamneses`
-- `id`
-- `round_paciente_id`
-- `registros_clinicos`
-- `dispositivos`
-- `profilaxias`
-- `medicamentos_prescritos`
-- `exames_bioquimicos`
-- `exames_hematologicos`
-- `historico_clinico`
-- `historico_clinico_estruturado`
-- `observacoes`
-- `data_anamnese`
-- `atualizado_em`
-
-`logs_sistema`
-- `usuario_id`
-- `acao`
-- `descricao`
-- `tabela_afetada`
-- `registro_id`
-- `ip_address`
-- `user_agent`
-
-Observacao: o repositorio nao contem migracoes SQL nem dump oficial do schema. Se o banco ainda nao existir, sera necessario montar esse schema a partir das consultas do codigo.
-
-## Configuracao do Oracle
-
-O projeto depende de OCI8 e Oracle Instant Client.
-
-### Resumo da configuracao
-
-1. Instale o Oracle Instant Client compativel com a versao do PHP.
-2. Copie as DLLs necessarias para o ambiente do XAMPP/PHP.
-3. Habilite a extensao OCI8 no `php.ini`.
-4. Configure as variaveis de ambiente do Windows para o Instant Client.
-5. Valide a conexao usando `teste_oracle.php`.
-
-### Parametros usados hoje
-
-O arquivo `config_oracle.php` usa:
-
-- host
-- porta
-- identificador do servico/SID
-- usuario
-- senha
-- charset `AL32UTF8`
-
-Importante: atualmente essas credenciais estao hardcoded no codigo. O ideal e mover tudo para variaveis de ambiente ou arquivo local fora do versionamento.
-
-## Como testar rapidamente
-
-### Login
-
-1. Crie um usuario na tabela `usuarios`.
-2. Gere a senha com `password_hash()` no padrao do PHP.
-3. Acesse `http://localhost/MultiCare/`.
-
-Exemplo para gerar hash:
+Configuração sugerida para `config.local.php`:
 
 ```php
 <?php
-echo password_hash('123456', PASSWORD_DEFAULT);
+
+return [
+    'db_host' => '127.0.0.1',
+    'db_user' => 'root',
+    'db_pass' => '',
+    'db_name' => 'multicare',
+    'allowed_networks' => '',
+];
 ```
 
-### Oracle
+Configuração sugerida para `config_oracle.local.php` em ambiente público/local:
+
+```php
+<?php
+
+return [
+    'enabled' => false,
+    'mock_mode' => true,
+    'host' => '',
+    'port' => '1521',
+    'service_name' => '',
+    'username' => '',
+    'password' => '',
+    'charset' => 'AL32UTF8',
+];
+```
+
+Com isso, o sistema usa os dados fictícios de `mock_oracle_data.php` e não tenta abrir conexão real.
+
+### 3. Criar o banco no phpMyAdmin
+
+Opção recomendada:
+
+1. Abra o phpMyAdmin.
+2. Vá em `Importar`.
+3. Escolha o arquivo `multicare.sql`.
+4. Execute a importação.
+
+Esse arquivo já cria a base `multicare`, as tabelas mínimas e dados fictícios para login e demonstração.
+
+Opção em duas etapas:
+
+1. Importe `multicare_estrutura_minima.sql`.
+2. Depois importe `multicare_dados_ficticios.sql`.
+
+### 4. Iniciar serviços
+
+No XAMPP Control Panel, ligue:
+
+- Apache
+- MySQL
+
+### 5. Abrir o sistema
 
 Acesse:
+
+```text
+http://localhost/MultiCare/
+```
+
+## Credenciais de teste
+
+Usuário fictício já incluído no SQL:
+
+- CPF: `222.222.222-22`
+- Senha: `123456`
+
+Usuário administrador fictício:
+
+- CPF: `111.111.111-11`
+- Senha: `123456`
+
+## Como validar se o mock está funcionando
+
+Abra:
 
 ```text
 http://localhost/MultiCare/teste_oracle.php
 ```
 
-Se a extensao OCI8 e as credenciais estiverem corretas, a conexao deve ser estabelecida.
+Resultados esperados:
 
-### Acesso pela rede
+- Se `mock_mode = true` e `enabled = false`, a tela deve informar que o sistema está em modo mock local.
+- Se você configurar Oracle real corretamente, a tela deve mostrar conexão ativa.
 
-Por padrao, o sistema aceita conexoes de qualquer cliente que consiga alcancar o servidor web.
+Se o PHP do XAMPP mostrar warnings de inicialização sobre `oci8` ou `pdo_oci` mesmo em modo mock:
 
-Se quiser restringir apenas a rede interna, configure em `config.php` ou na variavel de ambiente `MULTICARE_ALLOWED_NETWORKS` uma lista de IPs ou CIDRs, por exemplo:
+1. abra o `php.ini`;
+2. comente temporariamente as linhas dessas extensões;
+3. reinicie o Apache;
+4. só reative quando for usar Oracle real.
+
+## Como testar o fluxo principal
+
+1. Faça login.
+2. Abra um round no dashboard.
+3. Selecione um setor fictício.
+4. Selecione um ou mais pacientes fictícios.
+5. Avance pelas telas de seleção clínica.
+6. Gere e salve a anamnese.
+7. Consulte a anamnese salva.
+
+No modo mock, os dados de pacientes, prescrições, exames, dispositivos e histórico vêm de `mock_oracle_data.php`.
+
+## Como usar Oracle real depois
+
+Quando for testar com Oracle real:
+
+1. Instale o Oracle Instant Client compatível com sua versão do PHP.
+2. Habilite a extensão `oci8`.
+3. Preencha `config_oracle.local.php`.
+4. Altere:
 
 ```php
-define('MULTICARE_ALLOWED_NETWORKS', '172.16.0.0/16,192.168.0.0/24');
+'enabled' => true,
+'mock_mode' => false,
 ```
 
-Observacoes:
+5. Acesse `teste_oracle.php` para validar.
 
-- `localhost`, `127.0.0.1` e `::1` continuam liberados;
-- o sistema passa a considerar `X-Forwarded-For` e `HTTP_CLIENT_IP` quando existirem;
-- se a variavel estiver vazia, nao ha bloqueio por faixa de rede.
+## Instalação do OCI8 no XAMPP
 
-## Regras de negocio observadas
+Resumo:
 
-- o sistema pode ser restringido por IP/CIDR em `MULTICARE_ALLOWED_NETWORKS`, mas sem configuracao dessa variavel o acesso de rede permanece liberado;
-- cada round pertence a um usuario;
-- rounds vazios antigos sao removidos automaticamente no dashboard;
-- um round em andamento pode conter varios pacientes;
-- a anamnese fica vinculada a `round_paciente_id`;
-- o sistema impede nova anamnese para o mesmo paciente no mesmo round quando ela ja existe;
-- rounds concluidos nao devem permitir edicao de anamnese;
-- parte significativa dos dados da interface vem em tempo real do Oracle.
+1. Descubra a versão do PHP via `phpinfo()`.
+2. Baixe o Instant Client compatível.
+3. Baixe a DLL do `oci8` compatível com a mesma versão do PHP.
+4. Copie a DLL para `xampp\php\ext`.
+5. Habilite a extensão no `php.ini`.
+6. Ajuste as variáveis de ambiente do Windows, se necessário.
 
-## Limitacoes atuais
+Observação:
 
-- nao ha migration, seed ou instalador automatizado do banco local;
-- ha credenciais sensiveis diretamente no codigo;
+- Para publicar e testar localmente no GitHub, você não precisa do OCI8 se usar o modo mock.
 
-## Solucao de problemas
+## Dados fictícios incluídos
 
-### Tela vazia ou erro de conexao Oracle
+Os dados públicos simulam:
 
-- confirme se a extensao `oci8` esta habilitada;
-- revise `PATH`, `ORACLE_HOME`, `TNS_ADMIN` e `NLS_LANG`;
-- valide a versao do Instant Client contra a versao do PHP;
-- execute `teste_oracle.php`.
+- 3 setores
+- 3 pacientes
+- 2 usuários
+- rounds e anamneses de exemplo
+- exames, sinais vitais, profilaxias e medicamentos simulados
 
-### Login nao funciona
+Todos esses dados são fictícios e servem apenas para demonstração do fluxo.
 
-- confirme se a tabela `usuarios` existe;
-- valide se a senha foi gravada com `password_hash()`;
-- revise as credenciais de `config.php`.
+## Boas práticas para o GitHub
 
-### Round sem pacientes
+- Versione somente os arquivos `*.example.php`.
+- Não suba `config.local.php`.
+- Não suba `config_oracle.local.php`.
+- Não suba dumps extraídos do ambiente hospitalar.
+- Se precisar atualizar a massa de teste, altere apenas os SQLs fictícios e o arquivo `mock_oracle_data.php`.
 
-- confirme se os setores selecionados retornam internacoes no Oracle;
-- verifique se `round_pacientes` recebeu registros;
-- confira os logs do PHP/Apache.
+## Observações de teste
 
-## Proximos passos recomendados
-
-- separar camada de acesso a dados;
-- padronizar codificacao UTF-8 em todos os arquivos;
-- adicionar arquivos de validacoes e testes para o fluxo de round e anamnese.
+- O fluxo principal local agora depende do modo mock, não do Oracle real.
+- Algumas telas antigas de diagnóstico podem continuar sendo úteis apenas em ambiente integrado.
+- O arquivo `diagnostico_paciente_oracle.php` faz mais sentido quando o Oracle real está configurado.

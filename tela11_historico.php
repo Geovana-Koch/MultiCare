@@ -135,6 +135,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .topicos-header-actions {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-left: auto;
+        }
+        .topicos-select-all {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: #edf2f7;
+            border-radius: 999px;
+            font-size: 14px;
+            color: #4a5568;
+        }
+        .topicos-select-all input {
+            transform: scale(1.1);
+            cursor: pointer;
         }
         
         .topicos-grid {
@@ -220,11 +244,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         .buttons { 
             display: flex; 
             gap: 10px; 
-            justify-content: center; 
+            justify-content: flex-end; 
             margin-top: 30px;
         }
+        .buttons.buttons-inline {
+            margin-top: 0;
+        }
         .btn { 
-            padding: 12px 30px; 
+            padding: 8px 20px; 
             border: none; 
             border-radius: 5px; 
             cursor: pointer; 
@@ -309,7 +336,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <div class="container">
-        <div class="progress">Passo 7 de 8 - Histórico Clínico</div>
+        <div class="progress">Passo 9 de 10 - Histórico Clínico</div>
         <h1>Registro de Alterações Clínicas</h1>
         <div class="subtitle">Selecione o período e os tópicos que deseja visualizar</div>
         <a href="dashboard.php" class="btn btn-secondary back-btn">← Voltar para Dashboard</a>
@@ -346,7 +373,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="topicos-container">
                 <div class="topicos-title">
                     <span>📌 Tópicos de Alterações</span>
-                    <span class="contador-selecionados" id="contadorTopicos">0 selecionados</span>
+                    <div class="topicos-header-actions">
+                        <label class="topicos-select-all">
+                            <input type="checkbox" id="selectAllTopicos" onchange="toggleTodosTopicos(this)">
+                            <strong>Selecionar Todos</strong>
+                        </label>
+                        <span class="contador-selecionados" id="contadorTopicos">0 selecionados</span>
+                        <div class="buttons buttons-inline">
+                            <a href="tela11_gasometria_arterial.php" class="btn btn-secondary">Voltar</a>
+                            <button type="submit" class="btn btn-primary" onclick="return validarFormulario()">Confirmar Seleção</button>
+                        </div>
+                    </div>
                 </div>
                 
                 <div class="topicos-grid">
@@ -458,10 +495,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </p>
             </div>
             
-            <div class="buttons">
-                <a href="tela10_exames_hematologicos.php" class="btn btn-secondary">← Voltar</a>
-                <button type="submit" class="btn btn-primary" onclick="return validarFormulario()">Confirmar Seleção</button>
-            </div>
         </form>
     </div>
 
@@ -495,6 +528,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             const selecionados = document.querySelectorAll('.topico-checkbox:checked').length;
             const contador = document.getElementById('contadorTopicos');
             contador.textContent = selecionados + ' de 5 selecionados';
+            const selectAllTopicos = document.getElementById('selectAllTopicos');
+            if (selectAllTopicos) {
+                selectAllTopicos.checked = selecionados === document.querySelectorAll('.topico-checkbox').length;
+            }
             
             document.querySelectorAll('.topico-card').forEach(card => {
                 const checkbox = card.querySelector('.topico-checkbox');
@@ -504,6 +541,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     card.classList.remove('selected');
                 }
             });
+        }
+
+        function toggleTodosTopicos(elemento) {
+            const marcar = elemento.checked;
+            document.querySelectorAll('.topico-checkbox').forEach(checkbox => {
+                checkbox.checked = marcar;
+            });
+            atualizarContador();
         }
         
         function validarFormulario() {
