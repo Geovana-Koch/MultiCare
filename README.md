@@ -1,9 +1,7 @@
 # MultiCare
 
-Versão pública do sistema com:
+Versão do sistema com:
 
-- credenciais removidas do repositório;
-- modo mock para testar sem Oracle real;
 - SQL fictício para importar no phpMyAdmin/XAMPP;
 - documentação de setup local em `Documentação/README.md`.
 
@@ -19,5 +17,3 @@ Login demo:
 
 - CPF: `222.222.222-22`
 - Senha: `123456`
-
-Para publicar no GitHub, mantenha apenas os arquivos `*.example.php` versionados e nunca suba os arquivos `config.local.php` e `config_oracle.local.php`.
